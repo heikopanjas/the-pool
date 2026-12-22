@@ -1,0 +1,103 @@
+format: 2
+files:
+  .agents/skills/cmake-build-commands/SKILL.md:
+    original_sha: a89c694d9cf4db3f29b46a807636a43c1b6b219c06e38266da1e623e0b22bd05
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.473150+00:00
+    lang:
+    - c++
+    agent:
+    - codex
+    ref_count: 2
+    category: skill
+    origin: slopctl-starter
+  .agents/skills/cpp-coding-conventions/SKILL.md:
+    original_sha: 4b059b092b1c8440046e95046c47f948c10f9392969a1b65a34d8fb3119330f7
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.473340+00:00
+    lang:
+    - c++
+    agent:
+    - codex
+    ref_count: 2
+    category: skill
+    origin: slopctl-starter
+  .agents/skills/git-workflow/SKILL.md:
+    original_sha: e77221a6957de986cdd456c69f80d4009ac8bf5e118a3e926c47260746ae92be
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.472577+00:00
+    lang: []
+    agent:
+    - codex
+    ref_count: 1
+    category: skill
+    origin: slopctl-starter
+  .agents/skills/init-session/SKILL.md:
+    original_sha: 2b17c8bda8d2c9e8cbb9ff9f072a2355cb5e31c53774a2d0e6b64708300367a9
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.473527+00:00
+    lang: []
+    agent:
+    - codex
+    ref_count: 1
+    category: skill
+    origin: slopctl-starter
+  .agents/skills/recent-updates/SKILL.md:
+    original_sha: 3b8afd14b5e906b18e6f61662eb3959960867dc8c3de391e253b3fa82a2bbcd4
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.472962+00:00
+    lang: []
+    agent:
+    - codex
+    ref_count: 1
+    category: skill
+    origin: slopctl-starter
+  .agents/skills/semantic-versioning/SKILL.md:
+    original_sha: d313d5c1a851aaf9b8cebc250e280cbe37bc70fdb06d95f74de6b60eafdf5f4d
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.472780+00:00
+    lang: []
+    agent:
+    - codex
+    ref_count: 1
+    category: skill
+    origin: slopctl-starter
+  .clang-format:
+    original_sha: 354ea09072a950af30a1f05e9939ba1e63b4ad8f6764c924e62a4f3c2046d5af
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.472089+00:00
+    lang:
+    - c++
+    agent: []
+    ref_count: 1
+    category: language
+    origin: slopctl-starter
+  .editorconfig:
+    original_sha: a755fd5d8c5746c2b154269d98238e4b3f9347ce75b02ec5e7a59da9c6fa4303
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.472098+00:00
+    lang:
+    - c++
+    agent: []
+    ref_count: 1
+    category: language
+    origin: slopctl-starter
+  AGENTS.md:
+    original_sha: 657846a56900a5377c935584fe5e84b1d5f9fc755f95a531fd2d92826051f42c
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.471768+00:00
+    lang:
+    - c++
+    agent:
+    - codex
+    ref_count: 2
+    category: main
+  UPDATES.md:
+    original_sha: ff56fd563cb60b9073230b3b0721e5687c98fd7888129b47f2bbc557e9c9c940
+    template_version: 5
+    installed_date: 2026-12-22T12:40:19.472253+00:00
+    lang: []
+    agent: []
+    ref_count: 0
+    category: integration
+    origin: slopctl-starter
