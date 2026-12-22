@@ -1,304 +1,296 @@
 # the-pool
 
-A modern C++23 thread pool implementation that provides efficient task-based parallelism with support for futures, backpressure control, and graceful shutdown.
+**the-pool** is a C++26 library for running independent tasks on a fixed set of
+worker threads. Submit a function and get a future, or ask the pool to reject
+work when its queue fills. Each `ThreadPool` owns its workers and drains accepted
+work when it goes out of scope.
 
-## Features
+The library uses only the C++ standard library and platform threads. It builds
+on Linux, macOS and Windows.
 
-- **Fixed-size thread pool** with configurable worker count
-- **Configurable task queue** with maximum size limit (default: 10,000 tasks)
-- **Dual enqueueing modes**:
-  - `Enqueue()` - Blocking with timeout for normal task submission
-  - `TryEnqueue()` - Non-blocking for high-throughput scenarios
-- **Future-based results** using `std::future` for task return values
-- **Synchronization primitives** - `WaitForAllTasks()` for coordination points
-- **Thread-safe operations** with proper mutex and atomic variable usage
-- **RAII design** - Automatic thread cleanup on destruction
-- **Backpressure handling** to prevent queue overflow
+## Quick start
 
-## Requirements
+Use **CMake 3.30 or newer**, Ninja and a C++26 toolchain with thread support.
+Run the commands from the repository root. Use Bash on Linux or macOS and
+PowerShell on Windows.
 
-- C++23 compliant compiler:
-  - GCC 11 or later
-  - Clang 13 or later
-  - MSVC 2022 or later
-- CMake 3.10 or later
-- pthread library (automatically linked on Unix-like systems)
+### 1. Build and install locally
 
-## Building
-
-### Basic Build (Static Library)
+On Linux or macOS, run [build.sh](build.sh).
 
 ```bash
-mkdir build && cd build
-cmake -G Ninja ..
-cmake --build .
+./build.sh release
+cmake --install build/release-static --prefix "$PWD/build/install"
+mkdir -p build/example
 ```
 
-### Shared Library Build
+On Windows, install the Visual Studio C++ Build Tools and Windows SDK.
+Run [build.ps1](build.ps1) in Developer PowerShell for Visual Studio.
+Use a recent MSVC toolset with C++26 support.
 
-```bash
-mkdir build && cd build
-cmake -G Ninja -DBUILD_SHARED_LIBS=ON ..
-cmake --build .
+```powershell
+.\build.ps1 release
+cmake --install build/release-static --prefix "$PWD/build/install"
+New-Item -ItemType Directory -Force -Path build/example
 ```
 
-### Installation
+### 2. Submit two tasks
 
-```bash
-cmake --install . --prefix /usr/local
-```
-
-### Creating Packages
-
-```bash
-# Source package (tar.gz and zip)
-cmake --build . --target package_source
-
-# Binary package (platform-specific)
-cmake --build . --target package
-```
-
-This installs:
-
-- Library files to `/usr/local/lib` (or system equivalent)
-- Header files to `/usr/local/include`
-- CMake package configuration files for easy integration
-
-## Usage
-
-### Basic Example
+Save this as `build/example/main.cpp`. Submitting both calculations before
+calling `get()` lets the workers run them concurrently.
 
 ```cpp
-#include "ThreadPool.h"
 #include <iostream>
+#include <ThreadPool.h>
 
-int main() {
-    // Create a thread pool with 4 worker threads
-    ThreadPool pool(4);
+int main()
+{
+    ThreadPool pool(2);
+    const auto square = [](const int value) { return value * value; };
 
-    // Enqueue a simple task
-    auto result = pool.Enqueue([]() {
-        return 42;
-    });
+    auto first  = pool.Enqueue(square, 3);
+    auto second = pool.Enqueue(square, 4);
 
-    // Get the result
-    std::cout << "Result: " << result.get() << std::endl;
-
-    return 0;
+    std::cout << first.get() + second.get() << '\n';
 }
 ```
 
-### Enqueueing Tasks with Arguments
+### 3. Link and run
 
-```cpp
-#include "ThreadPool.h"
-#include <iostream>
+Save this as `build/example/CMakeLists.txt`. The imported target supplies the
+include paths, C++26 requirement and thread dependency.
 
-int multiply(int a, int b) {
-    return a * b;
-}
+```cmake
+cmake_minimum_required(VERSION 3.30)
+project(Example LANGUAGES CXX)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-int main() {
-    ThreadPool pool(4);
-
-    // Enqueue a function with arguments
-    auto future = pool.Enqueue(multiply, 6, 7);
-
-    std::cout << "6 * 7 = " << future.get() << std::endl;
-
-    return 0;
-}
+find_package(ThreadPool CONFIG REQUIRED)
+add_executable(example main.cpp)
+target_link_libraries(example PRIVATE ThreadPool::threadpool)
 ```
 
-### Non-blocking Enqueue
+```sh
+cmake -S build/example -B build/example-build -G Ninja -DCMAKE_PREFIX_PATH="$PWD/build/install"
+cmake --build build/example-build
+```
+
+Run `./build/example-build/example` on Linux or macOS, or
+`.\build\example-build\example.exe` on Windows. The program prints `25`.
+Leaving scope joins both workers.
+
+## Choosing how to submit work
+
+`ThreadPool(threadCount, maxQueueSize)` starts a fixed number of workers.
+The second argument defaults to **10,000 pending tasks**. A task frees its
+queue slot as soon as a worker takes it. For example, `ThreadPool pool(2, 3)`
+can have two tasks running and three waiting before the next `TryEnqueue` fails.
+
+| Operation | Return value | When the queue is full |
+| --- | --- | --- |
+| `Enqueue(f, args...)` | A `std::future` for the result or exception | Waits for space or a stop signal with a 100 ms timeout. If still running, queues the task even after timeout. |
+| `TryEnqueue(f, args...)` | `true` if accepted, `false` if full or stopping | Rejects the task without waiting for space. It can still wait for the queue mutex. |
+
+Use `Enqueue` when you need the result. Calling `get()` rethrows any exception
+from the task. Discarding the future leaves the task scheduled. The 100 ms
+timeout applies only to the capacity wait, so a call can take longer and the
+queue can grow beyond its threshold. If the pool is stopping, `Enqueue`
+throws `std::runtime_error`.
+
+Use **`TryEnqueue` for every submission** if the pending count must stay within
+the threshold. A rejected call leaves forwarded arguments untouched. An accepted
+task must report its own errors if the caller needs to observe them.
+
+### Handling a full queue
+
+This example computes rejected work on the submitting thread. Each calculation
+writes to a different array element. The caller waits for the workers before
+reading the results.
 
 ```cpp
-#include "ThreadPool.h"
+#include <array>
+#include <cstddef>
 #include <iostream>
+#include <ThreadPool.h>
 
-int main() {
-    ThreadPool pool(4, 100);  // Pool with max queue size of 100
+int main()
+{
+    std::array<std::size_t, 100> squares{};
+    ThreadPool                   pool(2, 8);
 
-    for (int i = 0; i < 1000; ++i) {
-        if (!pool.TryEnqueue([i]() {
-            std::cout << "Task " << i << std::endl;
-        })) {
-            std::cout << "Queue full, task " << i << " rejected" << std::endl;
-            // Handle backpressure - maybe wait or log
+    for (std::size_t i = 0; i < squares.size(); ++i)
+    {
+        const auto calculate = [&squares, i] { squares[i] = i * i; };
+        if (false == pool.TryEnqueue(calculate))
+        {
+            calculate();
         }
     }
 
     pool.WaitForAllTasks();
-    return 0;
+    std::cout << squares.back() << '\n'; // 9801
 }
 ```
 
-### Waiting for Task Completion
+### Ordering, waiting and shutdown
 
-```cpp
-#include "ThreadPool.h"
-#include <iostream>
-#include <chrono>
+- Workers dequeue tasks in FIFO order and run them outside the queue lock.
+  With multiple workers, tasks can start and finish out of order.
+- Both submission methods bind arguments by value after decay. Use `std::ref`
+  or `std::cref` for references. Keep referenced objects alive through execution
+  and synchronize concurrent access to shared data.
+- `WaitForAllTasks()` returns when the queue is empty and no tasks are active.
+  Finish submitting a batch before waiting. Other producers can extend a wait
+  or submit new work immediately after the pool becomes idle.
+- Use at least one worker. A worker that calls `WaitForAllTasks()` on its own
+  pool deadlocks. The same can happen if every worker waits for a future that
+  requires another task from that pool.
+- The pool cannot be copied or moved. Finish all API calls before destroying it
+  from an owning thread outside the pool. Destruction waits for accepted tasks
+  and joins every worker. There is no cancellation or timed shutdown.
 
-int main() {
-    ThreadPool pool(4);
+See the [software specification](docs/software-specification.md) for the full
+API, exception behavior, zero-size cases and synchronization guarantees.
 
-    // Enqueue multiple tasks
-    for (int i = 0; i < 10; ++i) {
-        pool.Enqueue([i]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            std::cout << "Task " << i << " completed" << std::endl;
-        });
-    }
+## Build options
 
-    // Wait for all tasks to complete before proceeding
-    pool.WaitForAllTasks();
+[build.sh](build.sh) and [build.ps1](build.ps1) accept the same arguments and
+default to a static Debug build. Each combination of Debug or Release and
+static or shared linkage has its own output directory.
 
-    std::cout << "All tasks completed" << std::endl;
-    return 0;
-}
+```bash
+./build.sh                         # build/debug-static
+./build.sh release --shared        # build/release-shared
+./build.sh test                    # Build and test static Debug
+./build.sh test release --shared   # Build and test shared Release
+./build.sh rebuild release --test  # Recreate and test static Release
+./build.sh clean release --shared  # Remove only build/release-shared
+./build.sh cleanall                # Remove all four wrapper-managed builds
+./build.sh --help
 ```
 
-## API Reference
+On Linux and macOS, set `CXX` before the first configure or a rebuild to
+choose a compiler. On Windows, use Windows PowerShell 5.1 or PowerShell 7.
+The script selects Microsoft's `cl.exe` for C++ and for GoogleTest's C compiler.
+If `cl.exe` is missing from the current shell, the script uses `vswhere` to
+initialize an x64 Visual Studio developer environment.
 
-### Constructor
-
-```cpp
-ThreadPool(const size_t threadCount, const size_t maxQueueSize = 10'000)
+```powershell
+.\build.ps1 test release
+.\build.ps1 rebuild --shared --test -j 4
+.\build.ps1 clean --shared
+.\build.ps1 --help
 ```
 
-Creates a thread pool with the specified number of worker threads and maximum queue size.
+Ninja selects the parallel job count by default. Use `-j 4` to limit it or
+`--verbose` to see compiler commands and test output. Both wrappers leave
+separate manual, coverage and sanitizer build directories alone.
 
-**Parameters:**
+### Direct CMake build
 
-- `threadCount` - Number of worker threads to create
-- `maxQueueSize` - Maximum number of pending tasks (default: 10,000)
+These commands work without either wrapper. On Windows, use Developer
+PowerShell and append `-DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe`
+to the configure command. Use a fresh build directory when changing compilers.
 
-**Throws:**
-
-- `std::system_error` if thread creation fails
-
-### Enqueue
-
-```cpp
-template<class F, class... Args>
-auto Enqueue(F&& f, Args&&... args) -> std::future<return_type>
+```sh
+cmake -S . -B build/manual -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build/manual
+ctest --test-dir build/manual --output-on-failure --no-tests=error
 ```
 
-Enqueues a task for execution. If the queue is full, waits briefly (100ms timeout) before adding the task anyway to prevent deadlock.
+Add `-DBUILD_SHARED_LIBS=ON` for a shared library. Omit `-DBUILD_TESTING=ON`
+for a library-only build.
 
-**Parameters:**
+### Embedding the library
 
-- `f` - Callable object (function, lambda, functor)
-- `args` - Arguments to pass to the callable
-
-**Returns:**
-
-- `std::future` containing the result of the task
-
-**Throws:**
-
-- `std::runtime_error` if the thread pool has been stopped
-
-### TryEnqueue
-
-```cpp
-template<class F, class... Args>
-bool TryEnqueue(F&& f, Args&&... args)
-```
-
-Attempts to enqueue a task without blocking. Returns immediately if the queue is full.
-
-**Parameters:**
-
-- `f` - Callable object (function, lambda, functor)
-- `args` - Arguments to pass to the callable
-
-**Returns:**
-
-- `true` if the task was successfully enqueued
-- `false` if the queue was full or the pool was stopped
-
-### WaitForAllTasks
-
-```cpp
-void WaitForAllTasks()
-```
-
-Blocks until all enqueued tasks have been completed and all worker threads are idle. Useful for synchronization points where all previously submitted work must finish before proceeding.
-
-## Design Notes
-
-### Thread Safety
-
-All public methods are thread-safe and can be called from multiple threads concurrently. Internal synchronization is handled using:
-
-- `std::mutex` for protecting the task queue
-- `std::atomic` for frequently-accessed flags (`stop_`, `activeTasks_`)
-- Three condition variables for different synchronization needs:
-  - `condition_` - Worker threads waiting for tasks
-  - `finished_` - Callers waiting for all tasks to complete
-  - `queueNotFull_` - Producers waiting for queue space
-
-### Backpressure Control
-
-The thread pool implements backpressure handling to prevent unbounded queue growth:
-
-- `Enqueue()` uses a 100ms timeout when the queue is full, then adds the task anyway to prevent deadlock while providing some backpressure
-- `TryEnqueue()` returns `false` immediately if the queue is full, allowing the caller to implement custom backpressure strategies
-
-### Performance Considerations
-
-- **Move semantics**: Tasks are moved from the queue rather than copied
-- **Lock-free execution**: Tasks execute outside of lock scope for maximum concurrency
-- **Atomic counters**: Active task counter uses atomics to minimize lock contention
-- **Condition variables**: Worker threads sleep when idle rather than busy-waiting
-
-### Shutdown Behavior
-
-The destructor:
-
-1. Signals all worker threads to stop
-2. Wakes up all waiting threads
-3. Joins each worker thread to ensure clean shutdown
-4. Any unprocessed tasks in the queue are discarded
-
-## Integration with CMake Projects
-
-### Using FetchContent (Recommended)
-
-The easiest way to use this library is with CMake's FetchContent:
+To build from source inside another CMake project, replace the quick start's
+`find_package` call with `add_subdirectory(path/to/the-pool)` or the following
+`FetchContent` block. For the Git checkout, pass
+`-DTHREADPOOL_REVISION=<published-tag-or-commit>` when configuring the parent
+project. Prefer a stable tag or full commit SHA for long-lived dependencies.
 
 ```cmake
 include(FetchContent)
 FetchContent_Declare(
     ThreadPool
     GIT_REPOSITORY https://github.com/heikopanjas/the-pool.git
-    GIT_TAG v1.0.0
+    GIT_TAG "${THREADPOOL_REVISION}"
 )
 FetchContent_MakeAvailable(ThreadPool)
-
-add_executable(my_app main.cpp)
-target_link_libraries(my_app PRIVATE ThreadPool::threadpool)
 ```
 
-### Using find_package (After Installation)
+Both methods provide `ThreadPool::threadpool` and skip the library's test
+configuration. Use `ThreadPool.h` for the public API. The generated
+`ThreadPoolVersion.h` declares a namespace named `ThreadPool`, so including
+both headers in the same translation unit causes a name conflict.
 
-If you've installed the library system-wide:
+## Testing and quality checks
 
-```cmake
-find_package(ThreadPool REQUIRED)
+Standalone tests use CTest and GoogleTest. CMake looks for GoogleTest 1.12+
+and otherwise fetches the checksum-pinned 1.15.2 archive. For offline tests,
+set `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` to the absolute path of an unpacked
+GoogleTest tree before running `./build.sh test` or `.\build.ps1 test`. With direct CMake commands,
+pass `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/absolute/path/to/googletest` at
+configure time. Ordinary test builds also install the library and run a
+separate consumer against the installed package.
 
-add_executable(my_app main.cpp)
-target_link_libraries(my_app PRIVATE ThreadPool::threadpool)
+The coverage target requires a separate static Clang build, matching
+`llvm-cov` and `llvm-profdata`, and Python 3.8+. It requires **100% line,
+branch, region and function coverage in each production file**.
+
+```sh
+cmake -S . -B build/coverage -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DTHREADPOOL_COVERAGE=ON
+cmake --build build/coverage --target coverage
 ```
+
+CI also runs AddressSanitizer with UndefinedBehaviorSanitizer on Linux,
+ThreadSanitizer on macOS and offline release policy tests. The
+[testing guide](docs/testing.md) covers separate sanitizer builds, coverage
+reports and the optional throughput benchmark.
+
+## Packages and releases
+
+After `./build.sh release` or `.\build.ps1 release`, use CPack to create binary
+and source packages.
+
+```sh
+cmake --build build/release-static --target package
+cmake --build build/release-static --target package_source
+```
+
+| CI platform | Compiler | Binary packages |
+| --- | --- | --- |
+| Ubuntu 24.04 | GCC 14 and Clang 18 | Separate `.tar.gz`, `.deb` and `.rpm` files per compiler |
+| macOS | Apple Clang | `.tar.gz` |
+| Windows | Microsoft Visual C++ (`cl.exe`) | `.zip` |
+
+The [build workflow](.github/workflows/build.yml) runs on pushes and pull requests
+targeting the branches below. Each platform runs CTest before packaging the
+static Release library. Windows also tests the DLL and its installed consumer.
+Linux GCC creates the `.tar.gz` and `.zip` source archives.
+
+After all checks and builds pass, the [release workflow](.github/workflows/release.yml)
+tags the tested commit and publishes its packages to [GitHub Releases](https://github.com/heikopanjas/the-pool/releases).
+Pull requests and tag pushes never publish releases.
+
+| Branch | Example tag | Retention |
+| --- | --- | --- |
+| `main` | `v1.2.0` | All stable releases |
+| `develop` | `v1.2.0-develop.42` | Five most recent prereleases |
+| `feature/task-priorities` | `v1.2.0-feature.task-priorities.43` | One prerelease per feature branch |
+
+The base version comes from [CMakeLists.txt](CMakeLists.txt). Each new stable
+release needs an unused version. Prerelease tags include the workflow run
+number and expire with their releases. See the [release policy](docs/software-description.md#automated-releases)
+for reruns and cleanup.
+
+## Further reading
+
+- [Software description](docs/software-description.md)
+- [Software specification](docs/software-specification.md)
+- [Testing guide](docs/testing.md)
+- [Project conventions](AGENTS.md) and [change history](UPDATES.md)
 
 ## License
 
-MIT License - Copyright (c) 2025 Heiko Panjas
-
-See [LICENSE](LICENSE) file for details.
-
-## Documentation
-
-For detailed coding standards and project conventions, see [AGENTS.md](AGENTS.md).
+[MIT](LICENSE) © 2025 Heiko Panjas

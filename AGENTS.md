@@ -1,289 +1,220 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2025-12-07
+**Last updated:** 2026-12-22
 
-## Project Overview
+<!-- {preamble} -->
 
-**the-pool** is a modern C++ thread pool implementation that provides efficient task-based parallelism. It manages a fixed-size pool of worker threads that execute tasks asynchronously with support for futures, backpressure control, and graceful shutdown.
+# ⚠️ Before You Start
 
-### Key Features
+Run `/init-session` at the beginning of each new session, OR read this entire file before proceeding.
 
-- Fixed-size thread pool with configurable worker count
-- Task queue with configurable maximum size (default: 10,000)
-- Support for both blocking (`Enqueue`) and non-blocking (`TryEnqueue`) task submission
-- Future-based task results using `std::future`
-- Synchronization primitives for waiting on task completion (`WaitForAllTasks`)
-- Thread-safe operations with proper RAII cleanup
-- Backpressure handling to prevent queue overflow
+**DO NOT** make code changes or commits until you have done one of the above.
+
+<!-- {mission} -->
+
+## Mission Statement
+
+**the-pool** runs independent C++ tasks on a fixed set of worker threads.
+Each `ThreadPool` owns a FIFO queue. Callers use `Enqueue` for a future,
+`TryEnqueue` for an admission decision, and `WaitForAllTasks` to wait for
+an idle pool. On destruction, workers drain accepted work before the owner joins them.
 
 ## Technology Stack
 
-- **Language**: C++23
-- **Standard Library**: STL threading primitives
-  - `std::thread`, `std::mutex`, `std::condition_variable`
-  - `std::future`, `std::packaged_task`
-  - `std::atomic`, `std::function`
-- **Build System**: CMake 3.10+
-- **License**: MIT License (2025)
+- **Language:** C++26 for the library and its consumers
+- **Production dependencies:** C++ standard library and platform threads (`Threads::Threads`) only
+- **Build and packaging:** CMake 3.30+, Ninja, Bash (`build.sh`), PowerShell (`build.ps1`) and CPack. The project version lives in `CMakeLists.txt`.
+- **Dependency management:** CMake finds GoogleTest 1.12+ or fetches the checksum-pinned 1.15.2 archive for tests. Keep test dependencies out of embedded builds.
+- **Version Control:** Git
+- **License:** [MIT](LICENSE)
 
-## Coding Conventions
+## Session Protocol
 
-### Code Formatting
+When starting a new session, read this entire file and confirm you have
+understood the project instructions before proceeding. Summarize the project
+purpose and key conventions briefly. Do not make changes until you have
+confirmed your understanding.
 
-The project uses `.clang-format` for automatic code formatting. Key formatting rules include:
+<!-- {principles} -->
 
-- **Indentation**: 4 spaces (no tabs)
-- **Column Limit**: 160 characters
-- **Brace Style**: Custom with specific wrapping rules (see `.clang-format`)
-- **Pointer/Reference Alignment**: Left (`int* ptr`, `int& ref`)
-- **Access Modifier Offset**: -4 (align with class keyword)
-- **Line Endings**: LF (Unix-style)
+## Primary Instructions
 
-**Important:** Always run clang-format before committing code to ensure consistency.
+- Avoid making assumptions. If you need additional context to accurately answer the user, ask the user for the missing information. Be specific about which context you need.
+- Always provide the name of the file in your response so the user knows where the code goes.
+- Always break code up into modules and components so that it can be easily reused across the project.
+- All code you write MUST be fully optimized. ‘Fully optimized’ includes maximizing algorithmic big-O efficiency for memory and runtime, following proper style conventions for the code, language (e.g. maximizing code reuse (DRY)), and no extra code beyond what is absolutely necessary to solve the problem the user provides (i.e. no technical debt). If the code is not fully optimized, you will be fined $100.
 
-### C++ Style
+### Working Together
 
-- **Header Guards**: Use `#ifndef __FILENAME_H_INCL__` pattern with double underscores
-- **Naming**:
-  - PascalCase for class names (e.g., `ThreadPool`)
-  - PascalCase for public methods (e.g., `Enqueue`, `WaitForAllTasks`)
-  - camelCase with trailing underscore for private members (e.g., `stop_`, `workers_`)
-  - PascalCase for private methods (e.g., `SignalThreadsToStop`, `GetNextTask`)
-- **Template Placement**: Template implementations in header file (required for templates)
-- **Documentation**: Doxygen-style comments with `///` and `\brief`, `\param`, `\return`, `\note`, `\throws` tags
-- **Comparisons**: Constant on left-hand side of equality comparisons (e.g., `true == stop_`, `0 == activeTasks_`)
-- **Alignment**: Consecutive assignments, declarations, and macros are aligned (enforced by clang-format)
-- **Empty Lines**: Maximum 1 empty line between code blocks
-- **Function Parameters**: All input parameters should be const (e.g., `void Foo(const int value)`)
+Use `AGENTS.md` as the single source of project instructions. Shared skills live in `.agents/skills/`.
 
-### Design Patterns
+When initializing a session or analyzing the workspace, refer to instruction files in this order:
 
-- **RAII**: Constructor creates threads, destructor joins them
-- **Non-copyable**: Delete copy constructor and assignment operator
-- **Lock Management**: Use `std::unique_lock<std::mutex>` for automatic unlock
-- **Condition Variables**: Clear predicates in lambda form for `wait()` calls
-- **Move Semantics**: Prefer `std::move()` for task extraction from queue
+1. `AGENTS.md` (this file - primary instructions and single source of truth)
+2. Agent-specific reference file (if present - points back to AGENTS.md)
 
-### Thread Safety
+### Update Protocol (CRITICAL)
 
-- All public methods are thread-safe
-- Mutex protection for shared state (`queueMutex_`)
-- Atomic variables for frequently-accessed flags (`stop_`, `activeTasks_`)
-- Three condition variables for different synchronization needs:
-  - `condition_`: Worker threads waiting for tasks
-  - `finished_`: Callers waiting for all tasks to complete
-  - `queueNotFull_`: Producers waiting for queue space
+**PROACTIVELY update this file (`AGENTS.md`) as we work together.** Whenever you make a decision, choose a technology, establish a convention, or define a standard, you MUST update AGENTS.md immediately in the same response.
 
-### Error Handling
+**Update ONLY this file (`AGENTS.md`)** when coding standards, conventions, or project decisions evolve. Do not modify agent-specific reference files unless the reference mechanism itself needs changes.
 
-- Throw `std::runtime_error` for invalid operations (e.g., enqueue on stopped pool)
-- Document potential exceptions with `\throws` in comments
-- Document system errors (e.g., thread creation failures)
+**When to update** (do this automatically, without being asked):
 
-## Build Commands
+- Technology choices (build tools, languages, frameworks)
+- Directory structure decisions
+- Coding conventions and style guidelines
+- Architecture decisions
+- Naming conventions
+- Build/test/deployment procedures
 
-Build system is CMake-based with Ninja generator. Standard workflow:
+**How to update AGENTS.md:**
 
-```bash
-# Configure (static library by default)
-mkdir build && cd build
-cmake -G Ninja ..
-
-# Configure for shared library
-cmake -G Ninja -DBUILD_SHARED_LIBS=ON ..
-
-# Build
-cmake --build .
-
-# Install (optional)
-cmake --install . --prefix /usr/local
-
-# Create packages
-cmake --build . --target package_source  # Source archives
-cmake --build . --target package         # Binary packages
-```
-
-Compiler requirements: C++23 support required (GCC 11+, Clang 13+, MSVC 2022+)
-
-## CI/CD - GitHub Actions
-
-The project uses GitHub Actions for continuous integration and release automation.
-
-### Build Workflow (`.github/workflows/build.yml`)
-
-**Triggers:**
-- Push to `develop` branch
-- Push to `feature/**` branches
-- Pull requests targeting `develop` or `feature/**` branches
-
-**Actions:**
-- Builds library on Linux (Ubuntu 22.04), macOS, and Windows
-- Tests multiple compilers:
-  - Linux: GCC 11, GCC 12, Clang 14
-  - macOS: Apple Clang (latest)
-  - Windows: MSVC 2022
-- Creates CPack packages for each platform
-- Uploads packages as workflow artifacts
-
-**Purpose:** Validates that code changes compile successfully across platforms and compilers before merging.
-
-### Release Workflow (`.github/workflows/release.yml`)
-
-**Triggers:**
-- Push of tag matching `v*` pattern (e.g., `v1.0.0`)
-- Tag must point to a commit on the `main` branch
-
-**Actions:**
-- Verifies tag is on `main` branch (fails early if not)
-- Builds library on Linux, macOS, and Windows
-- Creates platform-specific packages:
-  - Linux: `.tar.gz`, `.deb`, `.rpm`
-  - macOS: `.tar.gz`
-  - Windows: `.zip`
-- Creates source archives (`.tar.gz` and `.zip`)
-- Creates GitHub Release with:
-  - All generated packages attached
-  - Auto-generated release notes with FetchContent usage instructions
-
-**Release creation workflow:**
-```bash
-# Ensure you're on main branch
-git checkout main
-git pull origin main
-
-# Create and push tag
-git tag -a v1.0.0 -m "Release version 1.0.0"
-git push origin v1.0.0
-
-# GitHub Actions will automatically create the release
-```
+- Maintain the "Last updated" timestamp at the top
+- Add content to the relevant section (Project Overview, Coding Standards, etc.)
+- Log every change in the "Recent Updates & Decisions" log in `UPDATES.md` with:
+  - Date (with time if multiple updates per day)
+  - Brief description
+  - Reasoning for the change
+- New log entries go directly below the changelog marker in `UPDATES.md`, newest first; load the `recent-updates` skill for the full rules
+- Preserve the AGENTS.md structure: title header → timestamp → main instructions
 
 ## Best Practices
 
-### Task Enqueueing
+### When Updating This Repository
 
-- Use `Enqueue()` for normal task submission (blocks briefly if queue full)
-- Use `TryEnqueue()` for non-blocking submission in high-throughput scenarios
-- Always check the returned future if you need the task result
-- Handle `std::runtime_error` when enqueueing might occur after shutdown
+1. **Maintain Consistency**: Keep code style consistent across the codebase
+2. **Test First**: Write tests before implementing features when applicable
+3. **Document Changes**: Update documentation when changing functionality
+4. **Code Review**: Check admission, task exceptions, wakeups and shutdown against the [software specification](docs/software-specification.md). Verify affected tests and consumer compatibility.
+5. **Date Changes**: Update the "Last updated" timestamp in this file when making changes
+6. **Log Updates**: Add entries to the "Recent Updates & Decisions" log in `UPDATES.md`
 
-### Queue Management
+### Development Guidelines
 
-- Default queue size (10,000) is suitable for most scenarios
-- Adjust `maxQueueSize` in constructor for memory-constrained or high-throughput applications
-- `Enqueue()` uses 100ms timeout when queue is full to balance backpressure vs. deadlock prevention
+Keep the public class, shared state and submission templates in `ThreadPool.h` at
+the repository root. Keep worker logic, completion tracking and shutdown in
+`ThreadPool.cpp`. Preserve the global, non-copyable, non-movable `ThreadPool` class.
 
-### Synchronization
+- Count only pending tasks toward `maxQueueSize` (default 10,000). On a full queue,
+  `Enqueue` waits for space or a stop signal with a 100 ms timeout. If still running,
+  it inserts even after timeout. If stopping, it throws `std::runtime_error`.
+  `TryEnqueue` returns `false` on full or stopped queues before binding arguments.
+  It can wait for the mutex.
+- Preserve `std::packaged_task` exception handling. `Enqueue` reports task failures
+  through the future. `TryEnqueue` reports only acceptance. Workers must record
+  completion and remain available even when a task throws.
+- Under `queueMutex_`, move the oldest task out of the queue and increment
+  `activeTasks_` in one critical section. Signal `queueNotFull_` on dequeue and
+  run the task outside the lock. FIFO applies to dequeue order only.
+- Use `std::unique_lock` and `BindPredicate` for waits, and `std::lock_guard` for
+  scoped updates. Protect changes to `stop_` and `activeTasks_` with the queue mutex
+  even though both are atomic. Wake all `finished_` waiters when pending and active
+  counts both reach zero.
+- On shutdown, set `stop_` under the mutex, wake workers (`condition_`) and producers
+  (`queueNotFull_`), and join every worker. Workers exit only once the queue is empty.
 
-- Use `WaitForAllTasks()` at synchronization points where all work must complete
-- Be aware that `WaitForAllTasks()` blocks until queue is empty AND all active tasks finish
-- The destructor automatically waits for threads to finish, no manual cleanup needed
+### Security & Safety
 
-### Performance Considerations
+- Never include API keys, tokens, or credentials in code
+- Always require explicit human confirmation before commits
+- Maintain conventional commit message standards
+- Keep change history transparent through commit messages
+- Finish all API calls before destruction. Keep referenced data alive until tasks finish.
+- Use at least one worker for progress. A worker must never call `WaitForAllTasks()`
+  on its own pool or destroy it. Avoid blocking every worker on futures from the same pool.
+- Coordinate producers before waiting for a complete batch. Tasks must synchronize
+  their own access to shared data.
 
-- Worker threads use move semantics to extract tasks from queue
-- Tasks execute outside of lock scope for maximum concurrency
-- Active task counter uses atomics to minimize lock contention
-- Condition variables minimize busy-waiting
+### Testing
 
-### Code Documentation
+Follow [docs/testing.md](docs/testing.md) for commands, offline GoogleTest setup
+and report locations. Standalone tests are opt-in. Pass `test` for Debug or
+`test release` for Release to the platform wrapper, or configure with `-DBUILD_TESTING=ON`.
 
-- Maintain comprehensive Doxygen comments for all public APIs
-- Explain synchronization logic in implementation comments
-- Document why certain patterns are used (e.g., "prevents deadlock")
-- Include thread safety notes in method documentation
+- **Unit and stress tests** in [tests/ThreadPoolTests.cpp](tests/ThreadPoolTests.cpp)
+  use GoogleTest and CTest. Coordinate workers with promises instead of sleeps.
+  Keep the 60-second timeout per case. Cover saturation, exceptions, wakeups,
+  shutdown, zero sizes and exactly-once execution under concurrent submission.
+- **Integration tests** use [tests/InstallTest.cmake](tests/InstallTest.cmake)
+  in ordinary builds to install into an isolated prefix and run the [consumer](tests/consumer/main.cpp).
+  Verify that `find_package(ThreadPool)` supplies C++26 through `ThreadPool::threadpool`.
+- **Coverage** requires a separate static Clang build with `-DTHREADPOOL_COVERAGE=ON`.
+  Run the `coverage` target explicitly. CTest alone skips this check. Require exactly
+  **100% of lines, branches, regions and functions per production file**. Register
+  every production source and header on the `threadpool` target.
+- **Sanitizers** run in separate build trees with `THREADPOOL_SANITIZER` set to
+  `address,undefined` for ASan and UBSan, and `thread` for TSan.
+- **Benchmark** results from `threadpool_benchmark` report
+  throughput for comparison on the same machine. There is no pass threshold.
 
-## Working with AI Coding Agents
+### Documentation
 
-### Instruction File Management
+- Keep [docs/software-specification.md](docs/software-specification.md) in sync with
+  observable behavior, errors, concurrency guarantees and boundary cases.
+- Update [docs/software-description.md](docs/software-description.md) and [README.md](README.md)
+  when usage, build requirements, installation or packaging changes. Verify examples
+  against the public API. Update [docs/testing.md](docs/testing.md) when checks change.
+- Explain synchronization and lifetime decisions in `//` comments. Document public
+  APIs in `ThreadPool.h` with `///` Doxygen comments, including `\throws` for exceptions
+  and `\note` for thread safety and lifetime constraints.
+- Changelog: maintained in `UPDATES.md` (see the `recent-updates` skill)
 
-This project uses a two-file instruction system:
+<!-- {languages} -->
 
-1. **`AGENTS.md`** (this file) - Primary instructions for AI coding agents
-2. **`.github/copilot-instructions.md`** - Simple pointer file that references AGENTS.md
+## Building and Packaging
 
-### Update Protocol
+Load the `cmake-build-commands` skill when building or running the project.
+Use [build.sh](build.sh) on Linux and macOS and [build.ps1](build.ps1) on Windows.
+Keep options, managed directories and cleanup safeguards consistent. Both default
+to static Debug and Ninja's automatic parallelism. Use `-j N` to override the job count.
 
-**When to update AGENTS.md:**
+- Windows builds use Microsoft `cl.exe` for both C++ and GoogleTest's C compiler.
+  CI tests static and shared Release builds and packages only the static build.
+- `./build.sh release --shared` builds a shared Release library. Match configuration
+  and linkage when using `clean` or `rebuild`. The wrapper uses
+  `build/{debug,release}-{static,shared}`. `./build.sh cleanall` removes only
+  those four directories. Preserve other build trees.
+- Keep `ThreadPool::threadpool` and its C++26 requirement available through
+  installation, `FetchContent` and `add_subdirectory`. Use public `cxx_std_26`
+  where available and verify MSVC's `/std:c++latest` mode when CMake lacks that mapping.
+  The generated `ThreadPoolVersion.h` declares a namespace that conflicts with the class in
+  `ThreadPool.h`. Include them in separate translation units.
+- [Build](.github/workflows/build.yml) runs on pushes and pull requests for
+  `main`, `develop` and `feature/**`. Require [quality checks](.github/workflows/quality.yml)
+  and CTest on each platform before packaging. Use `package` for binaries and
+  `package_source` once on Linux GCC. Keep both Linux compiler names in asset filenames.
+- Only successful branch pushes call [Release](.github/workflows/release.yml).
+  Publish the existing artifacts at the tested SHA. Derive the version from the
+  CPack source archive and never move a published tag. Each new stable release
+  on `main` needs a fresh CMake version. Keep every stable release.
+- Keep the latest five automated prereleases on `develop` and one per exact
+  `feature/**` branch, ordered by workflow run number. Remove expired prereleases
+  and their tags only after successful publication. Run
+  `python3 -B .github/scripts/test_release.py` for offline policy checks.
 
-- Coding standards, conventions, or project decisions evolve
-- New patterns or best practices are established
-- Technology stack changes
-- Build system or tooling updates
+## C++ Coding Standards
 
-**Update requirements:**
+Load the `cpp-coding-conventions` skill before writing, reviewing, or refactoring C++ code.
+The C++26 requirement, CMake minimum and root-level file layout above take
+precedence over the skill's generic defaults. Preserve equivalent fallbacks
+for partial C++26 support in predicate binding and deleted-function diagnostics.
+Run `clang-format` on changed C++ files using [.clang-format](.clang-format)
+before committing.
 
-- Maintain the "Last updated" timestamp at the top
-- Add entries to the "Recent Updates & Decisions" log at the bottom with:
-  - Date (YYYY-MM-DD format)
-  - Brief description of changes
-  - Reasoning for the change
-- Preserve the document structure: title header → timestamp → main instructions → "Recent Updates & Decisions" section
+<!-- {integration} -->
 
-**Do NOT modify `.github/copilot-instructions.md`** unless the reference mechanism itself needs changes.
+## Commit Protocol
 
-### Commit Workflow
-
-When committing changes:
-
-1. Stage the changes using git commands
-2. Write detailed but concise commit messages using [Conventional Commits](https://www.conventionalcommits.org/) format
-3. **CRITICAL: NEVER commit automatically** - always wait for explicit confirmation from the user
-4. Present the staged changes and commit message for review before proceeding
-
----
+- **NEVER commit automatically** — always wait for explicit user confirmation
+- Stage changes, write a conventional commits message (max 50-char subject, 72-char body lines), then commit
+- Load the `git-workflow` skill for the full message format, character limits, and examples before committing
+- Never add co-authorship trailers or any attribution naming an AI coding agent to commit messages
 
 ## Recent Updates & Decisions
 
-### 2025-10-03 - Initial Documentation
+Project decisions and notable changes are logged in `UPDATES.md`, below its changelog marker. The log is append-only: add new entries at the top, never edit or delete existing ones, and keep the "Last updated" timestamp in `AGENTS.md` in sync. Load the `recent-updates` skill for the entry format and full rules.
 
-- Created AGENTS.md based on existing ThreadPool implementation
-- Documented current C++ coding conventions observed in codebase
-- Established documentation standards for future development
+## Semantic Versioning
 
-### 2025-10-03 - C++23 and CMake Integration
-
-- Updated project to C++23 standard (from C++11/14)
-- Added CMakeLists.txt with shared/static library support via BUILD_SHARED_LIBS
-- Updated build commands with CMake workflow
-- Documented compiler requirements (GCC 11+, Clang 13+, MSVC 2022+)
-
-### 2025-10-03 - Comparison Convention Terminology
-
-- Updated terminology from "Yoda conditions" to "constant on left-hand side of equality comparisons"
-- This convention prevents accidental assignment in conditionals and improves code safety
-
-### 2025-10-03 - Added clang-format Configuration
-
-- Added `.clang-format` file with project-specific formatting rules
-- Key settings: 4-space indentation, 160 column limit, custom brace wrapping, left pointer alignment
-- Updated AGENTS.md to reference clang-format as the authoritative formatting source
-- Emphasized importance of running clang-format before commits
-
-### 2025-10-03 - Const Function Parameters
-
-- Updated all function input parameters to be const
-- Added convention to coding guidelines: all input parameters should be const
-- Improves code safety by preventing accidental modification of parameters
-- Template forwarding references (T&&) remain unchanged as they require perfect forwarding
-
-### 2025-12-07 - FetchContent Compatibility
-
-- Added alias target `ThreadPool::threadpool` for FetchContent compatibility
-- Consumers can now use the same target name with both `find_package()` and `FetchContent`
-- This follows CMake best practices for library distribution
-
-### 2025-12-07 - Build System Enhancements
-
-- Updated documentation to use Ninja generator and generator-agnostic cmake --build commands
-- Added CMake-configured version header (ThreadPoolVersion.h.in)
-- Added CPack configuration for source and binary package generation
-- Added file headers with copyright and license information to all source files
-
-### 2025-12-07 - GitHub Actions CI/CD
-
-- Added build workflow for develop and feature branches with multi-compiler testing
-- Added release workflow for automated GitHub releases on v* tags
-- Release workflow validates that tags are on main branch before proceeding
-- Automated package creation for Linux, macOS, and Windows platforms
-
+Automatically bump the project version after every code change and include it in the same commit. Load the `semantic-versioning` skill for the full PATCH/MINOR/MAJOR decision rules.

@@ -10,13 +10,17 @@
 #define __THREAD_POOL_H_INCL__
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <queue>
+#include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 ///
@@ -36,7 +40,7 @@ public:
     /// \brief Constructs a thread pool with the specified number of threads
     ///
     /// \param threadCount Number of worker threads to create in the pool
-    /// \param maxQueueSize Maximum size of the task queue (defaults to 10'000)
+    /// \param maxQueueSize Backpressure threshold for pending tasks (defaults to 10'000)
     /// \throws std::system_error If thread creation fails
     ///
     ThreadPool(const size_t threadCount, const size_t maxQueueSize = 10'000);
@@ -46,13 +50,17 @@ public:
     ///
     /// The destructor signals all threads to stop and then joins each thread.
     /// It is safe to call the destructor even if tasks are still in progress.
-    /// Any unprocessed tasks will not be executed.
+    /// Workers drain queued tasks before exiting. Finish all API calls before destruction.
     ///
     ~ThreadPool();
 
-    // Delete copy constructor and assignment operator
+#if defined(__cpp_deleted_function) && __cpp_deleted_function >= 202'403L
+    ThreadPool(const ThreadPool&)            = delete("A pool owns its workers. Pass it by reference.");
+    ThreadPool& operator=(const ThreadPool&) = delete("A pool owns its workers. Pass it by reference.");
+#else
     ThreadPool(const ThreadPool&)            = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;
+#endif
 
     ///
     /// \brief Enqueues a task to be executed by the thread pool
@@ -69,7 +77,7 @@ public:
     /// \return std::future<return_type> A future that will hold the result of the task
     /// \throws std::runtime_error If the thread pool has been stopped
     ///
-    template<class F, class... Args> auto Enqueue(F&& f, Args&&... args) -> std::future<typename std::invoke_result<F, Args...>::type>;
+    template<class F, class... Args> auto Enqueue(F&& f, Args&&... args) -> std::future<std::invoke_result_t<F, Args...>>;
 
     ///
     /// \brief Attempts to enqueue a task without blocking
@@ -96,6 +104,9 @@ public:
     void WaitForAllTasks();
 
 private:
+    // Exercise shutdown safely in tests without calling methods during destruction.
+    friend class ThreadPoolTestAccess;
+
     std::vector<std::thread>          workers_;      ///< Collection of worker threads
     std::queue<std::function<void()>> tasks_;        ///< Queue of pending tasks
     std::mutex                        queueMutex_;   ///< Mutex protecting the task queue
@@ -104,7 +115,26 @@ private:
     std::condition_variable           queueNotFull_; ///< Condition variable for queue space
     std::atomic<bool>                 stop_;         ///< Flag indicating shutdown
     std::atomic<size_t>               activeTasks_;  ///< Counter of currently executing tasks
-    const size_t                      maxQueueSize_; ///< Maximum number of pending tasks
+    const size_t                      maxQueueSize_; ///< Threshold for pending tasks
+
+    /// \brief Bind a condition-variable predicate to this pool without storing a member pointer.
+    template<auto Predicate> auto BindPredicate() const
+    {
+        // Some C++26 libraries advertise the new overload before implementing it.
+        if constexpr (requires { std::bind_front<Predicate>(this); })
+        {
+            return std::bind_front<Predicate>(this);
+        }
+        else
+        {
+            return [this] { return (this->*Predicate)(); };
+        }
+    }
+
+    // All predicates require queueMutex_ to be held.
+    bool HasWorkOrStopped() const;
+    bool HasSpaceOrStopped() const;
+    bool IsIdle() const;
 
     ///
     /// \brief Signals all worker threads to stop processing
@@ -113,7 +143,7 @@ private:
     /// which will cause worker threads to exit their processing loop once
     /// they check the condition variable. It is called by the destructor.
     ///
-    /// \note Thread safety: Must be called with queueMutex_ locked
+    /// \note Thread safety: Acquires and releases queueMutex_
     ///
     void SignalThreadsToStop();
 
@@ -148,35 +178,29 @@ private:
 /// \note This implementation uses a packaged_task to handle the execution
 ///       and capturing of the callable's result in a future object.
 ///
-template<class F, class... Args> auto ThreadPool::Enqueue(F&& f, Args&&... args) -> std::future<typename std::invoke_result<F, Args...>::type>
+template<class F, class... Args> auto ThreadPool::Enqueue(F&& f, Args&&... args) -> std::future<std::invoke_result_t<F, Args...>>
 {
-    using return_type = typename std::invoke_result<F, Args...>::type;
+    using return_type = std::invoke_result_t<F, Args...>;
 
     // Create a packaged task that binds the function and args
     auto task = std::make_shared<std::packaged_task<return_type()>>(std::bind(std::forward<F>(f), std::forward<Args>(args)...));
 
-    std::future<return_type>     futureResult = task->get_future();
-    std::unique_lock<std::mutex> lock(queueMutex_);
+    std::future<return_type> futureResult = task->get_future();
+    std::unique_lock         lock(queueMutex_);
 
-    // Don't allow enqueueing after stopping the pool
+    // A timeout permits overflow. A stop request while waiting must still reject the task.
+    if (tasks_.size() >= maxQueueSize_)
+    {
+        queueNotFull_.wait_for(lock, std::chrono::milliseconds(100), BindPredicate<&ThreadPool::HasSpaceOrStopped>());
+    }
+
     if (true == stop_)
     {
         throw std::runtime_error("enqueue on stopped ThreadPool");
     }
 
-    // If queue is full, wait only briefly to avoid deadlock
-    if (tasks_.size() >= maxQueueSize_)
-    {
-        auto timeout = std::chrono::milliseconds(100);
-        if (false == queueNotFull_.wait_for(lock, timeout, [this] { return stop_ || tasks_.size() < maxQueueSize_; }))
-        {
-            // Timeout - queue still full, but don't block indefinitely
-            // This prevents deadlock while still providing some backpressure
-        }
-    }
-
     // Add the task to the queue and notify one waiting worker
-    tasks_.emplace([task]() { (*task)(); });
+    tasks_.emplace([task = std::move(task)] { (*task)(); });
 
     condition_.notify_one();
     return futureResult;
@@ -191,7 +215,7 @@ template<class F, class... Args> auto ThreadPool::Enqueue(F&& f, Args&&... args)
 ///
 template<class F, class... Args> bool ThreadPool::TryEnqueue(F&& f, Args&&... args)
 {
-    std::unique_lock<std::mutex> lock(queueMutex_);
+    std::lock_guard _(queueMutex_);
 
     // Don't allow enqueueing after stopping the pool
     if (true == stop_)
@@ -208,7 +232,7 @@ template<class F, class... Args> bool ThreadPool::TryEnqueue(F&& f, Args&&... ar
     // Create and add packaged task
     auto task = std::make_shared<std::packaged_task<void()>>(std::bind(std::forward<F>(f), std::forward<Args>(args)...));
 
-    tasks_.emplace([task]() { (*task)(); });
+    tasks_.emplace([task = std::move(task)] { (*task)(); });
 
     // Notify one worker thread that a task is available
     condition_.notify_one();
