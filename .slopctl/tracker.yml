@@ -32,6 +32,16 @@ files:
     ref_count: 1
     category: skill
     origin: slopctl-starter
+  .agents/skills/github-workflow/SKILL.md:
+    original_sha: 04ece27cd149b57cd63a98b8767c96109ea58a1ad7df69baea195fcca00e6024
+    template_version: 5
+    installed_date: 2026-12-22T17:29:21.987476+00:00
+    lang: []
+    agent:
+    - codex
+    ref_count: 1
+    category: skill
+    origin: slopctl-starter
   .agents/skills/init-session/SKILL.md:
     original_sha: 2b17c8bda8d2c9e8cbb9ff9f072a2355cb5e31c53774a2d0e6b64708300367a9
     template_version: 5
@@ -43,9 +53,9 @@ files:
     category: skill
     origin: slopctl-starter
   .agents/skills/recent-updates/SKILL.md:
-    original_sha: 3b8afd14b5e906b18e6f61662eb3959960867dc8c3de391e253b3fa82a2bbcd4
+    original_sha: edb5ec141bba18f03b6f55bfbc236034b64e10651a6e61adc0dc1f70f84dd3f5
     template_version: 5
-    installed_date: 2026-12-22T12:40:19.472962+00:00
+    installed_date: 2026-12-22T17:29:21.988020+00:00
     lang: []
     agent:
     - codex
@@ -92,6 +102,18 @@ files:
     - codex
     ref_count: 2
     category: main
+    parts:
+      best-practices.md: 8ab4086f961374848e510f4b2d9b93258486be06b2cb733b8c29813d05b2bf2a
+      c++-skills-hint.md: e15d1e931f7762a0eb4a1099ec3cc1180b4a0482cec8c7816f7065e4b3d2017a
+      cmake-skills-hint.md: 7355e0c7528f5ab807dd637ed9306c69c3f4b4cff22f3e113437b6f884addf1c
+      core-principles.md: 91e91774fd8a78d5fc4006509535a39c7b09847591661fdc0728a26263266a21
+      git-workflow-summary.md: 711dc735a1cddb55903731572657e867a1d2e872d46a4a3c4d8729af5433f7b6
+      github-workflow-summary.md: 181e2a1501bc57267c98cb966579e46016e1c6fd0374ad8166015925942d13e3
+      mission-statement.md: affc298112647c7a4f89cd7f612c49ac59f4bf3c25d5e77520a7257e4eeb50e8
+      preamble.md: 88a4a469d7667efe1c349baf51be4f700c33042d332111e561519479adae9ab0
+      recent-updates-summary.md: b1b8ff8ff4bd6348256960ce91447d4a8d15834620baacacdfcd1d6f256a8e11
+      semantic-versioning-summary.md: 49fe7f2a398d65f81499b56672b13ea8fb5451a36c61e91568152293147be233
+      technology-stack.md: 07c3593833a7806589d891418598e81935585735253d9878a2b46b39af0a87b2
   UPDATES.md:
     original_sha: ff56fd563cb60b9073230b3b0721e5687c98fd7888129b47f2bbc557e9c9c940
     template_version: 5
@@ -101,3 +123,5 @@ files:
     ref_count: 0
     category: integration
     origin: slopctl-starter
+    parts:
+      head: 6e75ccb57db106fe320cbc37845665c341a18da10d305c59256fa5bc69521f5a

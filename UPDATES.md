@@ -1,8 +1,14 @@
 # Recent Updates & Decisions
 
-This file is the append-only log of project decisions and notable changes, maintained by coding agents following the `recent-updates` skill. Everything below the marker line is user-owned history: slopctl never overwrites it during init or merge.
+This file is the append-only log of project decisions and notable changes, maintained by coding agents following the `recent-updates` skill. Everything below the marker line is user-owned history that slopctl never writes; `slopctl update` keeps the part above the marker current while it is unedited.
 
 <!-- {changelog} -->
+
+### 2026-12-22 (v1.2.0, 18:34 slopctl fragment repair)
+
+- restored five fragment boundaries in `AGENTS.md` and refreshed the `UPDATES.md` header
+- rationale: let slopctl recognize customized sections and track the header while preserving project guidance and history
+- version unchanged at 1.2.0 because only documentation and slopctl metadata changed
 
 ### 2026-12-22 (v1.2.0, 14:24 windows builds with msvc)
 

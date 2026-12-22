@@ -4,21 +4,26 @@
 
 <!-- {preamble} -->
 
+<!-- {fragment preamble.md} -->
 # ⚠️ Before You Start
 
 Run `/init-session` at the beginning of each new session, OR read this entire file before proceeding.
 
 **DO NOT** make code changes or commits until you have done one of the above.
+<!-- {/fragment} -->
 
 <!-- {mission} -->
 
+<!-- {fragment mission-statement.md} -->
 ## Mission Statement
 
 **the-pool** runs independent C++ tasks on a fixed set of worker threads.
 Each `ThreadPool` owns a FIFO queue. Callers use `Enqueue` for a future,
 `TryEnqueue` for an admission decision, and `WaitForAllTasks` to wait for
 an idle pool. On destruction, workers drain accepted work before the owner joins them.
+<!-- {/fragment} -->
 
+<!-- {fragment technology-stack.md} -->
 ## Technology Stack
 
 - **Language:** C++26 for the library and its consumers
@@ -27,6 +32,7 @@ an idle pool. On destruction, workers drain accepted work before the owner joins
 - **Dependency management:** CMake finds GoogleTest 1.12+ or fetches the checksum-pinned 1.15.2 archive for tests. Keep test dependencies out of embedded builds.
 - **Version Control:** Git
 - **License:** [MIT](LICENSE)
+<!-- {/fragment} -->
 
 ## Session Protocol
 
@@ -37,6 +43,7 @@ confirmed your understanding.
 
 <!-- {principles} -->
 
+<!-- {fragment core-principles.md} -->
 ## Primary Instructions
 
 - Avoid making assumptions. If you need additional context to accurately answer the user, ask the user for the missing information. Be specific about which context you need.
@@ -78,7 +85,9 @@ When initializing a session or analyzing the workspace, refer to instruction fil
   - Reasoning for the change
 - New log entries go directly below the changelog marker in `UPDATES.md`, newest first; load the `recent-updates` skill for the full rules
 - Preserve the AGENTS.md structure: title header → timestamp → main instructions
+<!-- {/fragment} -->
 
+<!-- {fragment best-practices.md} -->
 ## Best Practices
 
 ### When Updating This Repository
@@ -159,12 +168,15 @@ and report locations. Standalone tests are opt-in. Pass `test` for Debug or
   APIs in `ThreadPool.h` with `///` Doxygen comments, including `\throws` for exceptions
   and `\note` for thread safety and lifetime constraints.
 - Changelog: maintained in `UPDATES.md` (see the `recent-updates` skill)
+<!-- {/fragment} -->
 
 <!-- {languages} -->
 
 ## Building and Packaging
 
+<!-- {fragment cmake-skills-hint.md} -->
 Load the `cmake-build-commands` skill when building or running the project.
+<!-- {/fragment} -->
 Use [build.sh](build.sh) on Linux and macOS and [build.ps1](build.ps1) on Windows.
 Keep options, managed directories and cleanup safeguards consistent. Both default
 to static Debug and Ninja's automatic parallelism. Use `-j N` to override the job count.
@@ -193,9 +205,11 @@ to static Debug and Ninja's automatic parallelism. Use `-j N` to override the jo
   and their tags only after successful publication. Run
   `python3 -B .github/scripts/test_release.py` for offline policy checks.
 
+<!-- {fragment c++-skills-hint.md} -->
 ## C++ Coding Standards
 
 Load the `cpp-coding-conventions` skill before writing, reviewing, or refactoring C++ code.
+<!-- {/fragment} -->
 The C++26 requirement, CMake minimum and root-level file layout above take
 precedence over the skill's generic defaults. Preserve equivalent fallbacks
 for partial C++26 support in predicate binding and deleted-function diagnostics.
@@ -204,17 +218,33 @@ before committing.
 
 <!-- {integration} -->
 
+<!-- {fragment github-workflow-summary.md} -->
+## GitHub Workflow
+
+Load the `github-workflow` skill before any GitHub interaction or when setting
+up or reviewing GitHub Actions builds and releases. Use the GitHub CLI (`gh`)
+exclusively for GitHub operations, including `gh api` when needed. Use Git
+for local repository work. Derive checks, build steps and release files
+from each project's own requirements.
+<!-- {/fragment} -->
+
+<!-- {fragment git-workflow-summary.md} -->
 ## Commit Protocol
 
 - **NEVER commit automatically** — always wait for explicit user confirmation
 - Stage changes, write a conventional commits message (max 50-char subject, 72-char body lines), then commit
 - Load the `git-workflow` skill for the full message format, character limits, and examples before committing
 - Never add co-authorship trailers or any attribution naming an AI coding agent to commit messages
+<!-- {/fragment} -->
 
+<!-- {fragment recent-updates-summary.md} -->
 ## Recent Updates & Decisions
 
 Project decisions and notable changes are logged in `UPDATES.md`, below its changelog marker. The log is append-only: add new entries at the top, never edit or delete existing ones, and keep the "Last updated" timestamp in `AGENTS.md` in sync. Load the `recent-updates` skill for the entry format and full rules.
+<!-- {/fragment} -->
 
+<!-- {fragment semantic-versioning-summary.md} -->
 ## Semantic Versioning
 
 Automatically bump the project version after every code change and include it in the same commit. Load the `semantic-versioning` skill for the full PATCH/MINOR/MAJOR decision rules.
+<!-- {/fragment} -->
