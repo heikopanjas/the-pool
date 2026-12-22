@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-22 (v1.0.0, 13:52 agent configuration cleanup)
+
+- removed the Cursor session command and GitHub Copilot instructions
+- rationale: keep project guidance in `AGENTS.md` and the shared skills
+- version unchanged at 1.0.0 because only agent configuration changed
+
 ### 2026-12-22 (v1.0.0, 13:46 changelog migration)
 
 - moved 11 historical entries from `docs/PREVIOUS_AGENTS.md` into `UPDATES.md`

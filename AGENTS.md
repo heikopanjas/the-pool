@@ -46,7 +46,7 @@ confirmed your understanding.
 
 ### Working Together
 
-This file (`AGENTS.md`) is the primary instructions file for AI coding assistants working on this project. Agent-specific instruction files (such as `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursorrules`) reference this document, maintaining a single source of truth.
+Use `AGENTS.md` as the single source of project instructions. Shared skills live in `.agents/skills/`.
 
 When initializing a session or analyzing the workspace, refer to instruction files in this order:
 
