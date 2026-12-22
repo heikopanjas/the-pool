@@ -5,7 +5,7 @@ An application creates a `ThreadPool`, submits functions or lambdas, and can con
 while the pool executes them. Each instance owns its workers and a single queue in memory.
 The application controls the pool's lifetime through ordinary C++ object scope.
 
-This description covers version **1.0.0**, distributed under the
+This description covers version **1.1.0**, distributed under the
 [MIT license](../LICENSE). The [software specification](software-specification.md) defines
 the behavior of each operation, including overload, errors, and shutdown.
 
@@ -106,9 +106,34 @@ both headers in one translation unit fails to compile.
 | [CMakeLists.txt](../CMakeLists.txt) | Library target, thread dependency, installation, and CPack configuration |
 | [Version template](../ThreadPoolVersion.h.in) and [package template](../cmake/ThreadPoolConfig.cmake.in) | Generated version information and installed CMake package |
 | [Build workflow](../.github/workflows/build.yml) | Builds and packages changes on `main`, `develop`, and `feature/**` and pull requests targeting those branches |
-| [Release workflow](../.github/workflows/release.yml) | Publishes packages for `v*` tags whose commits are reachable from `main` |
+| [Release workflow](../.github/workflows/release.yml) | Publishes packages from a successful branch push at its tested commit |
 
 CPack's `package` target produces Linux archives and packages (`.tar.gz`, `.deb`, `.rpm`),
 macOS archives (`.tar.gz`), and Windows archives (`.zip`). The `package_source` target
-produces `.tar.gz` and `.zip` source archives. Both workflows require the [quality checks](testing.md)
-and platform tests to pass before packaging.
+produces `.tar.gz` and `.zip` source archives. Each platform packages after the
+[quality checks](testing.md) and its own CTest run pass.
+
+## Automated releases
+
+After all four builds pass, the build workflow calls the release workflow on
+branch pushes only. Pull requests, branch deletions and tag pushes never publish.
+Linux GCC produces the source archives once. Both Linux compilers contribute
+distinct binaries. The [publisher](../.github/scripts/release.py) checks for all
+ten packages and reads the CMake version from the source archive filename.
+
+- `main` publishes `vX.Y.Z`. Use a new project version for every new stable release.
+  A slower build of an older version cannot replace a newer release as Latest.
+- `develop` publishes `vX.Y.Z-develop.N` and keeps the five highest run numbers.
+- `feature/**` publishes `vX.Y.Z-feature.name.N` and keeps the highest run number
+  per branch. The tag uses a normalized name. Release notes record the exact branch
+  and commit so branches with similar names have independent retention.
+
+`N` is the Build workflow run number. Reruns reuse the tag. A matching published
+release is left intact. Conflicting tags and drafts stop publication for review.
+Only automated prereleases for the same branch and their tags expire after a
+successful publication. Stable releases and manual releases stay in place.
+
+Only the publishing job requests `contents: write`. The built-in GitHub token
+can be blocked when the tested commit changes workflows relative to the default
+branch. Land workflow changes on the default branch before retrying affected
+releases. See [GitHub's release permissions](https://docs.github.com/en/rest/releases/releases#create-a-release).

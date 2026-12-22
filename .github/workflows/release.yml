@@ -1,158 +1,32 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
 
 jobs:
-  check-branch:
-    name: Check if tag is on main branch
+  publish:
+    if: >-
+      github.event_name == 'push' && !github.event.deleted &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+       startsWith(github.ref, 'refs/heads/feature/'))
     runs-on: ubuntu-latest
-    outputs:
-      on_main: ${{ steps.check.outputs.on_main }}
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      
-      - name: Check if tag points to main branch
-        id: check
-        run: |
-          git fetch origin main
-          TAG_COMMIT=$(git rev-list -n 1 "$GITHUB_REF")
-          
-          if git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
-            echo "Tag is on main branch"
-            echo "on_main=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tag is NOT on main branch"
-            echo "on_main=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  quality:
-    needs: check-branch
-    if: needs.check-branch.outputs.on_main == 'true'
-    uses: ./.github/workflows/quality.yml
-
-  build:
-    name: Build on ${{ matrix.os }}
-    needs: [check-branch, quality]
-    if: needs.check-branch.outputs.on_main == 'true'
-    runs-on: ${{ matrix.os }}
-    
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            cxx: g++-14
-          - os: macos-latest
-            cxx: clang++
-          - os: windows-latest
-            cxx: clang-cl
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Install Ninja (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build rpm g++-14
-      
-      - name: Install Ninja (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja
-      
-      - name: Install Ninja (Windows)
-        if: runner.os == 'Windows'
-        run: choco install ninja
-      
-      - name: Set up MSVC (Windows)
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-      
-      - name: Configure CMake
-        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-
-      - name: Build
-        run: cmake --build build
-
-      - name: Test library and installed package
-        run: ctest --test-dir build --output-on-failure --no-tests=error
-      
-      - name: Create binary packages
-        run: cmake --build build --target package
-      
-      - name: Create source packages (Linux only)
-        if: runner.os == 'Linux'
-        run: cmake --build build --target package_source
-      
-      - name: List generated packages
-        shell: bash
-        run: ls -lh build/ThreadPool-*
-      
-      - name: Upload packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-${{ matrix.os }}
-          path: build/ThreadPool-*
-          if-no-files-found: error
-
-  release:
-    name: Create GitHub Release
     permissions:
       contents: write
-    needs: [check-branch, build]
-    if: needs.check-branch.outputs.on_main == 'true'
-    runs-on: ubuntu-latest
-    
+    concurrency:
+      group: publish-${{ github.ref }}
+      queue: max
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Download all packages
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: packages
-      
-      - name: Display structure of downloaded files
-        run: ls -R packages
-      
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: packages/**/*
-          body: |
-            ## Release ${{ github.ref_name }}
-            
-            Automated release of the ThreadPool library.
-            
-            ### Installation with CMake FetchContent
-            
-            ```cmake
-            include(FetchContent)
-            FetchContent_Declare(
-                ThreadPool
-                GIT_REPOSITORY https://github.com/${{ github.repository }}.git
-                GIT_TAG ${{ github.ref_name }}
-            )
-            FetchContent_MakeAvailable(ThreadPool)
-            
-            target_link_libraries(your_target PRIVATE ThreadPool::threadpool)
-            ```
-            
-            ### Packages
-            
-            - **Linux**: .tar.gz, .deb, .rpm packages
-            - **macOS**: .tar.gz package
-            - **Windows**: .zip package
-            - **Source**: .tar.gz and .zip archives
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true
 
+      - name: Publish tested packages and apply prerelease retention
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py

@@ -177,11 +177,17 @@ and Ninja's automatic parallelism. Use `-j N` to override the job count.
   `ThreadPoolVersion.h` declares a namespace that conflicts with the class in
   `ThreadPool.h`. Include them in separate translation units.
 - [Build](.github/workflows/build.yml) runs on pushes and pull requests for
-  `main`, `develop` and `feature/**`. [Release](.github/workflows/release.yml)
-  publishes packages for `v*` tags whose commits are reachable from `main`.
-  Both require [quality checks](.github/workflows/quality.yml) and platform
-  CTest runs on Linux, macOS and Windows before CPack packaging. Use the
-  `package` target for binaries and `package_source` for source archives.
+  `main`, `develop` and `feature/**`. Require [quality checks](.github/workflows/quality.yml)
+  and CTest on each platform before packaging. Use `package` for binaries and
+  `package_source` once on Linux GCC. Keep both Linux compiler names in asset filenames.
+- Only successful branch pushes call [Release](.github/workflows/release.yml).
+  Publish the existing artifacts at the tested SHA. Derive the version from the
+  CPack source archive and never move a published tag. Each new stable release
+  on `main` needs a fresh CMake version. Keep every stable release.
+- Keep the latest five automated prereleases on `develop` and one per exact
+  `feature/**` branch, ordered by workflow run number. Remove expired prereleases
+  and their tags only after successful publication. Run
+  `python3 -B .github/scripts/test_release.py` for offline policy checks.
 
 ## C++ Coding Standards
 

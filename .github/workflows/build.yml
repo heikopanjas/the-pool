@@ -12,6 +12,9 @@ on:
       - develop
       - 'feature/**'
 
+permissions:
+  contents: read
+
 jobs:
   quality:
     uses: ./.github/workflows/quality.yml
@@ -20,7 +23,7 @@ jobs:
     needs: quality
     name: Build on ${{ matrix.os }} with ${{ matrix.compiler }}
     runs-on: ${{ matrix.os }}
-    
+
     strategy:
       fail-fast: false
       matrix:
@@ -40,24 +43,24 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
-      
+        uses: actions/checkout@v7
+
       - name: Install Ninja (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build rpm g++-14 clang-18
-      
+
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja
-      
+
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
         run: choco install ninja
-      
+
       - name: Set up MSVC (Windows)
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
-      
+
       - name: Configure CMake
         run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 
@@ -66,14 +69,34 @@ jobs:
 
       - name: Test library and installed package
         run: ctest --test-dir build --output-on-failure --no-tests=error
-      
+
       - name: Create packages
         run: cmake --build build --target package
-      
+
+      - name: Distinguish Linux compiler packages
+        if: runner.os == 'Linux'
+        env:
+          COMPILER: ${{ matrix.compiler }}
+        run: |
+          for file in build/ThreadPool-*-Linux-*; do
+            mv "$file" "${file/-Linux-/-Linux-$COMPILER-}"
+          done
+
+      - name: Create source archives once
+        if: matrix.compiler == 'gcc-14'
+        run: cmake --build build --target package_source
+
       - name: Upload packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.os }}-${{ matrix.compiler }}
           path: build/ThreadPool-*
           if-no-files-found: error
+          overwrite: true
 
+  release:
+    needs: build
+    if: github.event_name == 'push' && !github.event.deleted && github.ref_type == 'branch'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml

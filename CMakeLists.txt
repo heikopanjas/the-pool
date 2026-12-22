@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(ThreadPool VERSION 1.0.0 LANGUAGES CXX)
+project(ThreadPool VERSION 1.1.0 LANGUAGES CXX)
 # No C++ modules are used. Avoid requiring a separate dependency scanner.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 

@@ -1,9 +1,16 @@
 # Testing and quality gates
 
-Both [build](../.github/workflows/build.yml) and [release](../.github/workflows/release.yml)
-call the same [quality workflow](../.github/workflows/quality.yml). Coverage and sanitizer
-jobs must pass before platform builds can package the library. Each platform also runs
-CTest before packaging. The coverage report is a separate workflow artifact.
+[Build](../.github/workflows/build.yml) calls the [quality workflow](../.github/workflows/quality.yml).
+Coverage, sanitizers and release policy tests must pass before platform builds start.
+Each platform runs CTest before packaging. The coverage report is a separate workflow
+artifact. [Release](../.github/workflows/release.yml) reuses the successful builds.
+
+## Release policy tests
+
+From a repository checkout, run `python3 -B .github/scripts/test_release.py`.
+The tests simulate GitHub CLI calls and use temporary package files. They cover
+asset validation, tag conflicts, repeat runs, out-of-order builds and branch-specific
+cleanup without credentials or network access.
 
 ## Functional and integration tests
 

@@ -4,6 +4,20 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-22 (v1.1.0, 14:10 readme and examples)
+
+- documented the local install, CMake integration, queue behavior and release packages
+- rationale: give readers runnable examples and clarify how to bound pending work
+- version unchanged because this documents the pending 1.1.0 release
+
+### 2026-12-22 (v1.1.0, 14:03 automatic branch releases)
+
+- publish tested packages for pushes to main, develop and feature branches
+- keep all stable releases, five develop prereleases and one prerelease per feature branch
+- distinguish Linux compilers and test release policy offline before packaging
+- rationale: remove manual tagging and duplicate builds while preserving the tested artifacts
+- version bump: 1.0.0 to 1.1.0 (MINOR - new release automation with an unchanged library API)
+
 ### 2026-12-22 (v1.0.0, 13:52 agent configuration cleanup)
 
 - removed the Cursor session command and GitHub Copilot instructions
