@@ -38,8 +38,7 @@ jobs:
             compiler: apple-clang
             cxx: clang++
           - os: windows-latest
-            compiler: clang-cl
-            cxx: clang-cl
+            compiler: msvc
 
     steps:
       - name: Checkout code
@@ -61,36 +60,43 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Configure CMake
-        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build and test Release (Linux and macOS)
+        if: runner.os != 'Windows'
+        env:
+          CXX: ${{ matrix.cxx }}
+        run: ./build.sh test release
 
-      - name: Build
-        run: cmake --build build
+      - name: Build and test Release (MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\build.ps1 test release
 
-      - name: Test library and installed package
-        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Test shared library and installed DLL (MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\build.ps1 test release --shared
 
       - name: Create packages
-        run: cmake --build build --target package
+        run: cmake --build build/release-static --target package
 
       - name: Distinguish Linux compiler packages
         if: runner.os == 'Linux'
         env:
           COMPILER: ${{ matrix.compiler }}
         run: |
-          for file in build/ThreadPool-*-Linux-*; do
+          for file in build/release-static/ThreadPool-*-Linux-*; do
             mv "$file" "${file/-Linux-/-Linux-$COMPILER-}"
           done
 
       - name: Create source archives once
         if: matrix.compiler == 'gcc-14'
-        run: cmake --build build --target package_source
+        run: cmake --build build/release-static --target package_source
 
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.os }}-${{ matrix.compiler }}
-          path: build/ThreadPool-*
+          path: build/release-static/ThreadPool-*
           if-no-files-found: error
           overwrite: true
 

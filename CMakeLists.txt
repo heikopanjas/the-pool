@@ -1,11 +1,8 @@
 cmake_minimum_required(VERSION 3.30)
-project(ThreadPool VERSION 1.1.0 LANGUAGES CXX)
+project(ThreadPool VERSION 1.2.0 LANGUAGES CXX)
 # No C++ modules are used. Avoid requiring a separate dependency scanner.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-# Set C++ standard
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Library source files
@@ -26,7 +23,24 @@ configure_file(
 
 # Create library (shared or static based on BUILD_SHARED_LIBS)
 add_library(threadpool ${SOURCES} ${HEADERS})
-target_compile_features(threadpool PUBLIC cxx_std_26)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND NOT "cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+    # Older CMake versions do not map MSVC's draft C++26 mode to cxx_std_26.
+    include(CheckCXXSourceCompiles)
+    block()
+        set(CMAKE_REQUIRED_FLAGS "/std:c++latest")
+        check_cxx_source_compiles("static_assert(_MSVC_LANG > 202302L); int main() {}" MSVC_HAS_CXX26)
+        if(NOT MSVC_HAS_CXX26)
+            message(FATAL_ERROR "Use an MSVC toolset with C++26 support in /std:c++latest mode")
+        endif()
+    endblock()
+    target_compile_options(threadpool PUBLIC "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/std:c++latest>")
+else()
+    target_compile_features(threadpool PUBLIC cxx_std_26)
+endif()
+
+if(WIN32 AND BUILD_SHARED_LIBS)
+    set_target_properties(threadpool PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 
 # Create alias for FetchContent compatibility
 # Allows consumers to use ThreadPool::threadpool with both find_package() and FetchContent
@@ -156,7 +170,7 @@ elseif(APPLE)
     # macOS: TGZ archive
     list(APPEND CPACK_GENERATOR "TGZ")
 elseif(WIN32)
-    # Windows: ZIP archive and NSIS installer
+    # Windows: ZIP archive
     list(APPEND CPACK_GENERATOR "ZIP")
 endif()
 

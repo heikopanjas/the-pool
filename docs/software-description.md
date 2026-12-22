@@ -5,7 +5,7 @@ An application creates a `ThreadPool`, submits functions or lambdas, and can con
 while the pool executes them. Each instance owns its workers and a single queue in memory.
 The application controls the pool's lifetime through ordinary C++ object scope.
 
-This description covers version **1.1.0**, distributed under the
+This description covers version **1.2.0**, distributed under the
 [MIT license](../LICENSE). The [software specification](software-specification.md) defines
 the behavior of each operation, including overload, errors, and shutdown.
 
@@ -70,14 +70,17 @@ the same queue, the pool deadlocks. The library has no cancellation, priorities,
 
 Use a C++26 compiler, CMake 3.30 or newer, Ninja, and the platform thread library.
 
-Run these commands from the repository root to build the default static library and
-install it under a local prefix. Add `-DBUILD_SHARED_LIBS=ON` to the configure command
-for a shared build.
+Use [build.sh](../build.sh) on Linux and macOS or [build.ps1](../build.ps1) on
+Windows. Both default to static Debug builds. The Windows wrapper uses Microsoft
+Visual C++ for the library and GoogleTest. Run the following direct CMake commands
+from the repository root to build and install under a local prefix. On Windows,
+use Developer PowerShell and add `-DCMAKE_CXX_COMPILER=cl.exe` when configuring.
+Add `-DBUILD_SHARED_LIBS=ON` for a shared build.
 
 ```sh
-cmake -S . -B build -G Ninja
-cmake --build build
-cmake --install build --prefix "$PWD/build/install"
+cmake -S . -B build/manual -G Ninja
+cmake --build build/manual
+cmake --install build/manual --prefix "$PWD/build/install"
 ```
 
 Save the example as `main.cpp` in a separate consumer project. Use the following

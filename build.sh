@@ -6,6 +6,8 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
+Build the-pool on Linux or macOS with CMake and Ninja.
+
 Usage: ./build.sh [build|test|clean|rebuild] [debug|release] [options]
        ./build.sh cleanall
 

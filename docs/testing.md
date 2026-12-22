@@ -14,7 +14,8 @@ cleanup without credentials or network access.
 
 ## Functional and integration tests
 
-Run from the repository root with Bash, CMake 3.30 or newer, Ninja, and a C++26 compiler.
+Run from the repository root with CMake 3.30 or newer, Ninja and a C++26 compiler.
+Use Bash on Linux and macOS.
 
 ```bash
 ./build.sh test
@@ -22,10 +23,21 @@ Run from the repository root with Bash, CMake 3.30 or newer, Ninja, and a C++26 
 ./build.sh rebuild --shared --test
 ```
 
+On Windows, use Developer PowerShell with the MSVC toolset and Windows SDK.
+CI tests both static and shared Release builds, including an installed consumer.
+
+```powershell
+.\build.ps1 test
+.\build.ps1 test release
+.\build.ps1 test release --shared
+```
+
 For offline testing, set `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` to the absolute path
-of an unpacked GoogleTest source tree. The script passes it to CMake for test builds.
+of an unpacked GoogleTest source tree. Both wrappers pass it to CMake for test builds.
 
 The equivalent manual Release configuration below uses a separate build directory.
+On Windows, add `-DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe` to the
+first command so GoogleTest and the library use the same toolchain.
 
 ```sh
 cmake -S . -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON

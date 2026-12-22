@@ -1,7 +1,7 @@
 # the-pool software specification
 
 This specification describes the behavior implemented by [ThreadPool.h](../ThreadPool.h)
-and [ThreadPool.cpp](../ThreadPool.cpp) for version 1.1.0.
+and [ThreadPool.cpp](../ThreadPool.cpp) for version 1.2.0.
 See the [software description](software-description.md) for build instructions and a usage example.
 
 ## Public interface

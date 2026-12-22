@@ -11,7 +11,18 @@ if(NOT GTest_FOUND)
         URL https://codeload.github.com/google/googletest/tar.gz/refs/tags/v1.15.2
         URL_HASH SHA256=7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926
     )
-    FetchContent_MakeAvailable(googletest)
+    block()
+        # A Windows DLL build only needs the library under test to be shared.
+        if(WIN32)
+            set(BUILD_SHARED_LIBS OFF)
+        endif()
+        FetchContent_MakeAvailable(googletest)
+    endblock()
+endif()
+
+if(WIN32 AND BUILD_SHARED_LIBS)
+    # CTest discovery and the benchmark must find threadpool.dll at startup.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 endif()
 
 add_executable(threadpool_tests ThreadPoolTests.cpp)

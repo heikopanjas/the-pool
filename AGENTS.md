@@ -23,7 +23,7 @@ an idle pool. On destruction, workers drain accepted work before the owner joins
 
 - **Language:** C++26 for the library and its consumers
 - **Production dependencies:** C++ standard library and platform threads (`Threads::Threads`) only
-- **Build and packaging:** CMake 3.30+, Ninja, Bash (`build.sh`), and CPack. The project version lives in `CMakeLists.txt`.
+- **Build and packaging:** CMake 3.30+, Ninja, Bash (`build.sh`), PowerShell (`build.ps1`) and CPack. The project version lives in `CMakeLists.txt`.
 - **Dependency management:** CMake finds GoogleTest 1.12+ or fetches the checksum-pinned 1.15.2 archive for tests. Keep test dependencies out of embedded builds.
 - **Version Control:** Git
 - **License:** [MIT](LICENSE)
@@ -129,8 +129,8 @@ the repository root. Keep worker logic, completion tracking and shutdown in
 ### Testing
 
 Follow [docs/testing.md](docs/testing.md) for commands, offline GoogleTest setup
-and report locations. Standalone tests are opt-in. Run `./build.sh test` for
-Debug and `./build.sh test release` for Release, or configure with `-DBUILD_TESTING=ON`.
+and report locations. Standalone tests are opt-in. Pass `test` for Debug or
+`test release` for Release to the platform wrapper, or configure with `-DBUILD_TESTING=ON`.
 
 - **Unit and stress tests** in [tests/ThreadPoolTests.cpp](tests/ThreadPoolTests.cpp)
   use GoogleTest and CTest. Coordinate workers with promises instead of sleeps.
@@ -165,16 +165,20 @@ Debug and `./build.sh test release` for Release, or configure with `-DBUILD_TEST
 ## Building and Packaging
 
 Load the `cmake-build-commands` skill when building or running the project.
-Use [build.sh](build.sh) from the repository root. It defaults to static Debug
-and Ninja's automatic parallelism. Use `-j N` to override the job count.
+Use [build.sh](build.sh) on Linux and macOS and [build.ps1](build.ps1) on Windows.
+Keep options, managed directories and cleanup safeguards consistent. Both default
+to static Debug and Ninja's automatic parallelism. Use `-j N` to override the job count.
 
+- Windows builds use Microsoft `cl.exe` for both C++ and GoogleTest's C compiler.
+  CI tests static and shared Release builds and packages only the static build.
 - `./build.sh release --shared` builds a shared Release library. Match configuration
   and linkage when using `clean` or `rebuild`. The wrapper uses
   `build/{debug,release}-{static,shared}`. `./build.sh cleanall` removes only
   those four directories. Preserve other build trees.
-- Keep `ThreadPool::threadpool` and its public `cxx_std_26` requirement available
-  through installation, `FetchContent` and `add_subdirectory`. The generated
-  `ThreadPoolVersion.h` declares a namespace that conflicts with the class in
+- Keep `ThreadPool::threadpool` and its C++26 requirement available through
+  installation, `FetchContent` and `add_subdirectory`. Use public `cxx_std_26`
+  where available and verify MSVC's `/std:c++latest` mode when CMake lacks that mapping.
+  The generated `ThreadPoolVersion.h` declares a namespace that conflicts with the class in
   `ThreadPool.h`. Include them in separate translation units.
 - [Build](.github/workflows/build.yml) runs on pushes and pull requests for
   `main`, `develop` and `feature/**`. Require [quality checks](.github/workflows/quality.yml)

@@ -11,5 +11,8 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}/consume
     "-DCMAKE_PREFIX_PATH=${prefix}"
     COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${consumer}" --config "${CONFIG}" COMMAND_ERROR_IS_FATAL ANY)
+if(WIN32)
+    set(ENV{PATH} "${prefix}/bin;$ENV{PATH}")
+endif()
 execute_process(COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir "${consumer}" -C "${CONFIG}" --output-on-failure --no-tests=error
     COMMAND_ERROR_IS_FATAL ANY)

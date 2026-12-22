@@ -10,16 +10,28 @@ on Linux, macOS and Windows.
 
 ## Quick start
 
-Use **CMake 3.30 or newer**, a compiler that supports CMake's `cxx_std_26`
-feature, and a standard library with thread support. The commands below use
-Bash and Ninja. Run them from the repository root.
+Use **CMake 3.30 or newer**, Ninja and a C++26 toolchain with thread support.
+Run the commands from the repository root. Use Bash on Linux or macOS and
+PowerShell on Windows.
 
 ### 1. Build and install locally
+
+On Linux or macOS, run [build.sh](build.sh).
 
 ```bash
 ./build.sh release
 cmake --install build/release-static --prefix "$PWD/build/install"
 mkdir -p build/example
+```
+
+On Windows, install the Visual Studio C++ Build Tools and Windows SDK.
+Run [build.ps1](build.ps1) in Developer PowerShell for Visual Studio.
+Use a recent MSVC toolset with C++26 support.
+
+```powershell
+.\build.ps1 release
+cmake --install build/release-static --prefix "$PWD/build/install"
+New-Item -ItemType Directory -Force -Path build/example
 ```
 
 ### 2. Submit two tasks
@@ -58,13 +70,14 @@ add_executable(example main.cpp)
 target_link_libraries(example PRIVATE ThreadPool::threadpool)
 ```
 
-```bash
+```sh
 cmake -S build/example -B build/example-build -G Ninja -DCMAKE_PREFIX_PATH="$PWD/build/install"
 cmake --build build/example-build
-./build/example-build/example
 ```
 
-The program prints `25`. Leaving scope joins both workers.
+Run `./build/example-build/example` on Linux or macOS, or
+`.\build\example-build\example.exe` on Windows. The program prints `25`.
+Leaving scope joins both workers.
 
 ## Choosing how to submit work
 
@@ -141,8 +154,9 @@ API, exception behavior, zero-size cases and synchronization guarantees.
 
 ## Build options
 
-[build.sh](build.sh) defaults to a static Debug build. Each combination of
-Debug or Release and static or shared linkage has its own output directory.
+[build.sh](build.sh) and [build.ps1](build.ps1) accept the same arguments and
+default to a static Debug build. Each combination of Debug or Release and
+static or shared linkage has its own output directory.
 
 ```bash
 ./build.sh                         # build/debug-static
@@ -155,15 +169,28 @@ Debug or Release and static or shared linkage has its own output directory.
 ./build.sh --help
 ```
 
-Set `CXX` before the first configure or a rebuild to choose a compiler.
+On Linux and macOS, set `CXX` before the first configure or a rebuild to
+choose a compiler. On Windows, use Windows PowerShell 5.1 or PowerShell 7.
+The script selects Microsoft's `cl.exe` for C++ and for GoogleTest's C compiler.
+If `cl.exe` is missing from the current shell, the script uses `vswhere` to
+initialize an x64 Visual Studio developer environment.
+
+```powershell
+.\build.ps1 test release
+.\build.ps1 rebuild --shared --test -j 4
+.\build.ps1 clean --shared
+.\build.ps1 --help
+```
+
 Ninja selects the parallel job count by default. Use `-j 4` to limit it or
-`--verbose` to see compiler commands and test output. The wrapper leaves
+`--verbose` to see compiler commands and test output. Both wrappers leave
 separate manual, coverage and sanitizer build directories alone.
 
 ### Direct CMake build
 
-These commands work without the Bash wrapper. On Windows, run them in a
-developer shell with the MSVC toolchain available. CI selects `clang-cl` there.
+These commands work without either wrapper. On Windows, use Developer
+PowerShell and append `-DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe`
+to the configure command. Use a fresh build directory when changing compilers.
 
 ```sh
 cmake -S . -B build/manual -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
@@ -202,7 +229,7 @@ both headers in the same translation unit causes a name conflict.
 Standalone tests use CTest and GoogleTest. CMake looks for GoogleTest 1.12+
 and otherwise fetches the checksum-pinned 1.15.2 archive. For offline tests,
 set `FETCHCONTENT_SOURCE_DIR_GOOGLETEST` to the absolute path of an unpacked
-GoogleTest tree before running `./build.sh test`. With direct CMake commands,
+GoogleTest tree before running `./build.sh test` or `.\build.ps1 test`. With direct CMake commands,
 pass `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/absolute/path/to/googletest` at
 configure time. Ordinary test builds also install the library and run a
 separate consumer against the installed package.
@@ -223,7 +250,8 @@ reports and the optional throughput benchmark.
 
 ## Packages and releases
 
-After `./build.sh release`, use CPack to create binary and source packages.
+After `./build.sh release` or `.\build.ps1 release`, use CPack to create binary
+and source packages.
 
 ```sh
 cmake --build build/release-static --target package
@@ -234,11 +262,12 @@ cmake --build build/release-static --target package_source
 | --- | --- | --- |
 | Ubuntu 24.04 | GCC 14 and Clang 18 | Separate `.tar.gz`, `.deb` and `.rpm` files per compiler |
 | macOS | Apple Clang | `.tar.gz` |
-| Windows | clang-cl with MSVC | `.zip` |
+| Windows | Microsoft Visual C++ (`cl.exe`) | `.zip` |
 
 The [build workflow](.github/workflows/build.yml) runs on pushes and pull requests
-targeting the branches below. Each platform runs CTest before packaging. Linux
-GCC also creates the `.tar.gz` and `.zip` source archives.
+targeting the branches below. Each platform runs CTest before packaging the
+static Release library. Windows also tests the DLL and its installed consumer.
+Linux GCC creates the `.tar.gz` and `.zip` source archives.
 
 After all checks and builds pass, the [release workflow](.github/workflows/release.yml)
 tags the tested commit and publishes its packages to [GitHub Releases](https://github.com/heikopanjas/the-pool/releases).
@@ -246,9 +275,9 @@ Pull requests and tag pushes never publish releases.
 
 | Branch | Example tag | Retention |
 | --- | --- | --- |
-| `main` | `v1.1.0` | All stable releases |
-| `develop` | `v1.1.0-develop.42` | Five most recent prereleases |
-| `feature/task-priorities` | `v1.1.0-feature.task-priorities.43` | One prerelease per feature branch |
+| `main` | `v1.2.0` | All stable releases |
+| `develop` | `v1.2.0-develop.42` | Five most recent prereleases |
+| `feature/task-priorities` | `v1.2.0-feature.task-priorities.43` | One prerelease per feature branch |
 
 The base version comes from [CMakeLists.txt](CMakeLists.txt). Each new stable
 release needs an unused version. Prerelease tags include the workflow run

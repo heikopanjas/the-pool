@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-22 (v1.2.0, 14:24 windows builds with msvc)
+
+- added `build.ps1` for Windows with the same build, test and cleanup options as `build.sh`
+- selected Microsoft cl.exe for C and C++ and added Windows DLL and installed consumer tests to CI
+- rationale: keep GoogleTest and the library on one compiler and exercise both platform wrappers
+- version bump: 1.1.0 to 1.2.0 (MINOR - new Windows build command with no library API changes)
+
 ### 2026-12-22 (v1.1.0, 14:10 readme and examples)
 
 - documented the local install, CMake integration, queue behavior and release packages
