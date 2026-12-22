@@ -1,8 +1,10 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.30)
 project(ThreadPool VERSION 1.0.0 LANGUAGES CXX)
+# No C++ modules are used. Avoid requiring a separate dependency scanner.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # Set C++ standard
-set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -24,6 +26,7 @@ configure_file(
 
 # Create library (shared or static based on BUILD_SHARED_LIBS)
 add_library(threadpool ${SOURCES} ${HEADERS})
+target_compile_features(threadpool PUBLIC cxx_std_26)
 
 # Create alias for FetchContent compatibility
 # Allows consumers to use ThreadPool::threadpool with both find_package() and FetchContent
@@ -92,10 +95,21 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ThreadPool
 )
 
+# Keep test-only dependencies out of FetchContent and add_subdirectory consumers.
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    option(BUILD_TESTING "Build the ThreadPool test suite" OFF)
+    option(THREADPOOL_COVERAGE "Require full LLVM source coverage" OFF)
+    set(THREADPOOL_SANITIZER "" CACHE STRING "Sanitizer mode (address,undefined or thread)")
+    if(BUILD_TESTING OR THREADPOOL_COVERAGE OR THREADPOOL_SANITIZER)
+        enable_testing()
+        add_subdirectory(tests)
+    endif()
+endif()
+
 # CPack configuration for package generation
 set(CPACK_PACKAGE_NAME "ThreadPool")
 set(CPACK_PACKAGE_VENDOR "Heiko Panjas")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Modern C++23 thread pool library with futures and backpressure control")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Modern C++26 thread pool library with futures and backpressure control")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})

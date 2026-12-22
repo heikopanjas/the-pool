@@ -22,20 +22,24 @@ jobs:
         id: check
         run: |
           git fetch origin main
-          TAG_COMMIT=$(git rev-list -n 1 ${{ github.ref }})
-          MAIN_COMMIT=$(git rev-parse origin/main)
+          TAG_COMMIT=$(git rev-list -n 1 "$GITHUB_REF")
           
-          if git merge-base --is-ancestor $TAG_COMMIT origin/main; then
+          if git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
             echo "Tag is on main branch"
-            echo "on_main=true" >> $GITHUB_OUTPUT
+            echo "on_main=true" >> "$GITHUB_OUTPUT"
           else
             echo "Tag is NOT on main branch"
-            echo "on_main=false" >> $GITHUB_OUTPUT
+            echo "on_main=false" >> "$GITHUB_OUTPUT"
           fi
+
+  quality:
+    needs: check-branch
+    if: needs.check-branch.outputs.on_main == 'true'
+    uses: ./.github/workflows/quality.yml
 
   build:
     name: Build on ${{ matrix.os }}
-    needs: check-branch
+    needs: [check-branch, quality]
     if: needs.check-branch.outputs.on_main == 'true'
     runs-on: ${{ matrix.os }}
     
@@ -43,20 +47,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
-            artifact_pattern: "*.tar.gz,*.deb,*.rpm"
+          - os: ubuntu-24.04
+            cxx: g++-14
           - os: macos-latest
-            artifact_pattern: "*.tar.gz"
+            cxx: clang++
           - os: windows-latest
-            artifact_pattern: "*.zip"
-    
+            cxx: clang-cl
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
       
       - name: Install Ninja (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build rpm
+        run: sudo apt-get update && sudo apt-get install -y ninja-build rpm g++-14
       
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
@@ -71,13 +75,13 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
       
       - name: Configure CMake
-        run: |
-          mkdir build
-          cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..
-      
+        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+
       - name: Build
         run: cmake --build build
+
+      - name: Test library and installed package
+        run: ctest --test-dir build --output-on-failure --no-tests=error
       
       - name: Create binary packages
         run: cmake --build build --target package
@@ -99,6 +103,8 @@ jobs:
 
   release:
     name: Create GitHub Release
+    permissions:
+      contents: write
     needs: [check-branch, build]
     if: needs.check-branch.outputs.on_main == 'true'
     runs-on: ubuntu-latest
@@ -110,13 +116,14 @@ jobs:
       - name: Download all packages
         uses: actions/download-artifact@v4
         with:
+          pattern: packages-*
           path: packages
       
       - name: Display structure of downloaded files
         run: ls -R packages
       
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           files: packages/**/*
           body: |

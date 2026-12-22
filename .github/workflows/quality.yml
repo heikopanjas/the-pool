@@ -1,0 +1,51 @@
+name: Quality
+
+on:
+  workflow_call:
+
+jobs:
+  coverage:
+    name: 100% LLVM coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang-18 llvm-18
+      - name: Configure coverage
+        run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++-18 -DTHREADPOOL_COVERAGE=ON
+      - name: Run tests and enforce all four metrics
+        run: cmake --build build --target coverage
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llvm-coverage
+          path: build/coverage/
+          if-no-files-found: warn
+
+  sanitizers:
+    name: Sanitizers (${{ matrix.mode }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cxx: clang++-18
+            mode: address,undefined
+          - os: macos-latest
+            cxx: clang++
+            mode: thread
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang-18
+      - name: Configure sanitizer build
+        run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=Debug -DTHREADPOOL_SANITIZER=${{ matrix.mode }}
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error

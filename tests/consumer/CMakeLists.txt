@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.30)
+project(InstalledConsumer LANGUAGES CXX)
+# No C++ modules are used. Avoid requiring a separate dependency scanner.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+find_package(ThreadPool 1 CONFIG REQUIRED PATHS "${CMAKE_PREFIX_PATH}" NO_DEFAULT_PATH)
+add_executable(consumer main.cpp)
+set_target_properties(consumer PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(consumer PRIVATE ThreadPool::threadpool)
+enable_testing()
+add_test(NAME RunConsumer COMMAND consumer)

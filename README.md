@@ -1,11 +1,11 @@
 # the-pool
 
-A modern C++23 thread pool implementation that provides efficient task-based parallelism with support for futures, backpressure control, and graceful shutdown.
+A modern C++26 thread pool implementation that provides efficient task-based parallelism with support for futures, backpressure control, and graceful shutdown.
 
 ## Features
 
 - **Fixed-size thread pool** with configurable worker count
-- **Configurable task queue** with maximum size limit (default: 10,000 tasks)
+- **Configurable task queue** with a backpressure threshold (default: 10,000 tasks)
 - **Dual enqueueing modes**:
   - `Enqueue()` - Blocking with timeout for normal task submission
   - `TryEnqueue()` - Non-blocking for high-throughput scenarios
@@ -13,56 +13,67 @@ A modern C++23 thread pool implementation that provides efficient task-based par
 - **Synchronization primitives** - `WaitForAllTasks()` for coordination points
 - **Thread-safe operations** with proper mutex and atomic variable usage
 - **RAII design** - Automatic thread cleanup on destruction
-- **Backpressure handling** to prevent queue overflow
+- **Backpressure handling** to control queue growth
 
 ## Requirements
 
-- C++23 compliant compiler:
-  - GCC 11 or later
-  - Clang 13 or later
-  - MSVC 2022 or later
-- CMake 3.10 or later
-- pthread library (automatically linked on Unix-like systems)
+- CMake 3.30 or newer with `cxx_std_26` support for your compiler
+- A compiler with C++26 mode and a standard library with threading support
+- Native system threads, detected by CMake
+
+The library uses only the C++ standard library and platform threading support in production.
+The `ThreadPool::threadpool` target propagates the C++26 requirement to consumers.
+CI uses GCC 14 and Clang 18 on Linux, Apple Clang on macOS, and clang-cl with the MSVC
+toolchain on Windows.
 
 ## Building
 
-### Basic Build (Static Library)
+Run [build.sh](build.sh) with Bash, CMake, and Ninja. With no arguments it builds
+a static Debug library. Tests are opt-in so ordinary builds need no GoogleTest download.
 
 ```bash
-mkdir build && cd build
-cmake -G Ninja ..
-cmake --build .
+./build.sh                         # Debug
+./build.sh release                 # Release
+./build.sh test                    # Build Debug and run all CTest tests
+./build.sh test release --shared   # Test the shared Release library
+./build.sh clean                   # Remove the static Debug build
+./build.sh cleanall                # Remove all four script-managed builds
+./build.sh rebuild release --test  # Clean, build and test static Release
+./build.sh --help                  # Show all options
 ```
 
-### Shared Library Build
+Each configuration has its own directory, such as `build/debug-static` or
+`build/release-shared`. Use the same configuration and linkage options with `clean`
+or `rebuild` to select the directory. `cleanall` removes both static and shared builds
+for Debug and Release. It preserves separate coverage, sanitizer, and manual CMake trees.
+
+Builds run in parallel by default using Ninja's automatic job count. Use `-j 4` to
+limit the build to four jobs, `-j 1` for serial builds, and `--verbose` for detailed output.
+Set `CXX` before the first build or a rebuild to choose a compiler.
+
+### Testing and coverage
+
+CI requires **100% line, branch, region, and function coverage** for the library.
+Run the separate LLVM gate with Clang.
+
+```sh
+cmake -S . -B build/coverage -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DTHREADPOOL_COVERAGE=ON
+cmake --build build/coverage --target coverage
+```
+
+See the [testing guide](docs/testing.md) for offline builds, sanitizers, coverage
+reports, and the throughput benchmark.
+
+### Installation and packaging
+
+After `./build.sh release`, use the corresponding build directory for installation
+or CPack. The install step copies the library, headers, and CMake package configuration.
 
 ```bash
-mkdir build && cd build
-cmake -G Ninja -DBUILD_SHARED_LIBS=ON ..
-cmake --build .
+cmake --install build/release-static --prefix /usr/local
+cmake --build build/release-static --target package_source
+cmake --build build/release-static --target package
 ```
-
-### Installation
-
-```bash
-cmake --install . --prefix /usr/local
-```
-
-### Creating Packages
-
-```bash
-# Source package (tar.gz and zip)
-cmake --build . --target package_source
-
-# Binary package (platform-specific)
-cmake --build . --target package
-```
-
-This installs:
-
-- Library files to `/usr/local/lib` (or system equivalent)
-- Header files to `/usr/local/include`
-- CMake package configuration files for easy integration
 
 ## Usage
 
@@ -139,13 +150,14 @@ int main() {
 #include "ThreadPool.h"
 #include <iostream>
 #include <chrono>
+#include <tuple>
 
 int main() {
     ThreadPool pool(4);
 
     // Enqueue multiple tasks
     for (int i = 0; i < 10; ++i) {
-        pool.Enqueue([i]() {
+        std::ignore = pool.Enqueue([i]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             std::cout << "Task " << i << " completed" << std::endl;
         });
@@ -167,12 +179,12 @@ int main() {
 ThreadPool(const size_t threadCount, const size_t maxQueueSize = 10'000)
 ```
 
-Creates a thread pool with the specified number of worker threads and maximum queue size.
+Creates a thread pool with the specified number of worker threads and queue threshold.
 
 **Parameters:**
 
 - `threadCount` - Number of worker threads to create
-- `maxQueueSize` - Maximum number of pending tasks (default: 10,000)
+- `maxQueueSize` - Threshold for pending tasks (default 10,000)
 
 **Throws:**
 
@@ -182,7 +194,7 @@ Creates a thread pool with the specified number of worker threads and maximum qu
 
 ```cpp
 template<class F, class... Args>
-auto Enqueue(F&& f, Args&&... args) -> std::future<return_type>
+auto Enqueue(F&& f, Args&&... args) -> std::future<std::invoke_result_t<F, Args...>>
 ```
 
 Enqueues a task for execution. If the queue is full, waits briefly (100ms timeout) before adding the task anyway to prevent deadlock.
@@ -242,7 +254,7 @@ All public methods are thread-safe and can be called from multiple threads concu
 
 ### Backpressure Control
 
-The thread pool implements backpressure handling to prevent unbounded queue growth:
+The thread pool implements backpressure handling to slow producers when the queue fills.
 
 - `Enqueue()` uses a 100ms timeout when the queue is full, then adds the task anyway to prevent deadlock while providing some backpressure
 - `TryEnqueue()` returns `false` immediately if the queue is full, allowing the caller to implement custom backpressure strategies
@@ -260,8 +272,10 @@ The destructor:
 
 1. Signals all worker threads to stop
 2. Wakes up all waiting threads
-3. Joins each worker thread to ensure clean shutdown
-4. Any unprocessed tasks in the queue are discarded
+3. Lets workers drain queued tasks and finish active work
+4. Joins every worker before returning
+
+Finish all calls into the pool before starting destruction.
 
 ## Integration with CMake Projects
 
@@ -300,5 +314,7 @@ MIT License - Copyright (c) 2025 Heiko Panjas
 See [LICENSE](LICENSE) file for details.
 
 ## Documentation
+
+See the [software description](docs/software-description.md) and [software specification](docs/software-specification.md).
 
 For detailed coding standards and project conventions, see [AGENTS.md](AGENTS.md).

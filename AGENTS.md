@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2025-12-07
+**Last updated:** 2026-12-22
 
 ## Project Overview
 
@@ -18,12 +18,13 @@
 
 ## Technology Stack
 
-- **Language**: C++23
+- **Language**: C++26
+- **Production dependencies**: Use only the C++ standard library and platform thread support. Keep external packages confined to testing and development.
 - **Standard Library**: STL threading primitives
   - `std::thread`, `std::mutex`, `std::condition_variable`
   - `std::future`, `std::packaged_task`
   - `std::atomic`, `std::function`
-- **Build System**: CMake 3.10+
+- **Build System**: CMake 3.30+
 - **License**: MIT License (2025)
 
 ## Coding Conventions
@@ -60,8 +61,8 @@ The project uses `.clang-format` for automatic code formatting. Key formatting r
 
 - **RAII**: Constructor creates threads, destructor joins them
 - **Non-copyable**: Delete copy constructor and assignment operator
-- **Lock Management**: Use `std::unique_lock<std::mutex>` for automatic unlock
-- **Condition Variables**: Clear predicates in lambda form for `wait()` calls
+- **Lock Management**: Use `std::unique_lock` for waits and `std::lock_guard` for scoped critical sections
+- **Condition Variables**: Bind named predicates with `BindPredicate` for waits under the queue mutex
 - **Move Semantics**: Prefer `std::move()` for task extraction from queue
 
 ### Thread Safety
@@ -82,46 +83,52 @@ The project uses `.clang-format` for automatic code formatting. Key formatting r
 
 ## Build Commands
 
-Build system is CMake-based with Ninja generator. Standard workflow:
+Use the Bash wrapper around CMake and Ninja. Each configuration has its own output
+directory under `build/`. Tests are opt-in. Use the same configuration and linkage
+options when cleaning or rebuilding. Builds run in parallel by default. Override
+Ninja's automatic job count with `-j N`.
 
 ```bash
-# Configure (static library by default)
-mkdir build && cd build
-cmake -G Ninja ..
+./build.sh                         # Static Debug by default
+./build.sh release --shared        # Shared Release
+./build.sh test                    # Build Debug and run CTest
+./build.sh clean                   # Clean static Debug only
+./build.sh cleanall                # Clean all four script-managed configurations
+./build.sh rebuild release --test  # Build static Release from scratch and run CTest
+./build.sh --help
 
-# Configure for shared library
-cmake -G Ninja -DBUILD_SHARED_LIBS=ON ..
-
-# Build
-cmake --build .
-
-# Install (optional)
-cmake --install . --prefix /usr/local
-
-# Create packages
-cmake --build . --target package_source  # Source archives
-cmake --build . --target package         # Binary packages
+cmake --install build/release-static --prefix /usr/local
+cmake --build build/release-static --target package_source
+cmake --build build/release-static --target package
 ```
 
-Compiler requirements: C++23 support required (GCC 11+, Clang 13+, MSVC 2022+)
+Compiler requirements: C++26 mode and CMake support for `cxx_std_26` are required for the library and consumers.
+
+## Testing and quality gates
+
+- Follow [docs/testing.md](docs/testing.md) for GoogleTest, CTest, the installed consumer, sanitizers, and the benchmark.
+- Run the Clang `coverage` target with `THREADPOOL_COVERAGE=ON` in a separate build directory.
+- Require 100% line, branch, region, and function coverage for every production source on the library target.
+- Keep new C++ sources and headers on the `threadpool` target so the coverage check includes them.
 
 ## CI/CD - GitHub Actions
 
-The project uses GitHub Actions for continuous integration and release automation.
+Build and release workflows call `.github/workflows/quality.yml` for coverage, AddressSanitizer,
+UndefinedBehaviorSanitizer, and ThreadSanitizer. Platform builds run CTest before packaging.
 
 ### Build Workflow (`.github/workflows/build.yml`)
 
 **Triggers:**
-- Push to `develop` branch
+- Push to `main` or `develop` branch
 - Push to `feature/**` branches
-- Pull requests targeting `develop` or `feature/**` branches
+- Pull requests targeting `main`, `develop` or `feature/**` branches
 
 **Actions:**
-- Builds library on Linux (Ubuntu 22.04), macOS, and Windows
+- Builds library on Linux (Ubuntu 24.04), macOS, and Windows
 - Tests multiple compilers:
-  - Linux: GCC 11, GCC 12, Clang 14
+  - Linux: GCC 14, Clang 18
   - macOS: Apple Clang (latest)
-  - Windows: MSVC 2022
+  - Windows: clang-cl with the MSVC toolchain
 - Creates CPack packages for each platform
 - Uploads packages as workflow artifacts
 
@@ -287,3 +294,19 @@ When committing changes:
 - Release workflow validates that tags are on main branch before proceeding
 - Automated package creation for Linux, macOS, and Windows platforms
 
+### 2026-12-22 - Automated tests and coverage requirements
+
+- Added GoogleTest, CTest, sanitizer jobs, and a strict four-metric LLVM coverage check to catch regressions before packaging.
+- Raised the CMake minimum to 3.20 for C++23 standard selection and documented the test workflow.
+
+### 2026-12-22 - C++26 and consumer requirements
+
+- Require CMake 3.30 and export `cxx_std_26` so installed and embedded consumers select C++26.
+- Use C++26 predicate binding and deleted-function diagnostics where supported. Keep the same semantics on partial C++26 implementations.
+- Updated the compiler matrix for C++26 and recorded the restriction on external production dependencies.
+
+### 2026-12-22 - Local build script
+
+- Added `build.sh` to build, test, clean, and rebuild with consistent CMake and Ninja settings.
+- Separate Debug and Release directories for each library type keep cleanup local to the selected build.
+- Enabled parallel builds by default and added `cleanall` to reset all four configurations while preserving unrelated build trees.
